@@ -1650,7 +1650,6 @@ class AnglerViewModel(
               notes = "$notes$baitSuffix".trim(),
               latitude = lat,
               longitude = lon,
-              createdAtMillis = System.currentTimeMillis(),
             )
           val res = repository.addWaypoint(currentUserId, pin, keepLocalOnly = localOnly)
           if (res.isSuccess) savedCount++
@@ -1851,7 +1850,7 @@ class AnglerViewModel(
     val postFrontCold =
       weatherCond.frontPhase.contains("After", true) || weatherCond.pressureTrend == "Rising"
     val windy = weatherCond.windSpeedMph >= 10.0
-    val waterTempF = waterIntel?.conditions?.waterTempF
+    val waterTempF = waterIntel?.waterConditions?.waterTempF
     val coldWater = waterTempF != null && waterTempF < 56.0
     val waterLabel = waterIntel?.locationName ?: weatherCond.locationLabel
     val skyLabel =

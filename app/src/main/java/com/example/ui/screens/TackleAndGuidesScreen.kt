@@ -251,7 +251,7 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
                       buildString {
                         append("Water: $clarity")
                         if (waterIntel != null) {
-                          append(" • ${waterIntel.conditions.waterTempF.roundToInt()}°F (${waterIntel.waterType})")
+                          append(" • ${waterIntel.waterConditions.waterTempF.roundToInt()}°F (${waterIntel.waterType})")
                         }
                         append(" • Sky: ${effectiveWeather.conditionLabel} (${effectiveWeather.cloudCoverPercent}% clouds)")
                       },
