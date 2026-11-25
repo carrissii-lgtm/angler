@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Color as AndroidColor
@@ -8,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +30,9 @@ import com.example.ui.MapFocusTarget
 import java.io.File
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.MapTileProviderBasic
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.XYTileSource
@@ -38,6 +44,8 @@ import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.TilesOverlay
+import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
+import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 
 enum class MapViewMode(val label: String) {
   SATELLITE("Satellite"),
@@ -143,6 +151,7 @@ fun RealWorldMapView(
   returnBearingSegment: Pair<Pair<Double, Double>, Pair<Double, Double>>? = null,
   zoomCommandTrigger: Pair<Int, Int>, // (command: +1/-1/0, counter)
   onMapTappedForWaypoint: (lat: Double, lon: Double) -> Unit,
+  onMapPanned: ((lat: Double, lon: Double) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -150,6 +159,7 @@ fun RealWorldMapView(
 
   val currentIsPlacing by rememberUpdatedState(isPlacingWaypoint)
   val currentTapCallback by rememberUpdatedState(onMapTappedForWaypoint)
+  val currentPanCallback by rememberUpdatedState(onMapPanned)
 
   remember(context) {
     val cfg = Configuration.getInstance()
@@ -163,6 +173,7 @@ fun RealWorldMapView(
   var mapViewRef by remember { mutableStateOf<MapView?>(null) }
   var seamarkOverlayRef by remember { mutableStateOf<TilesOverlay?>(null) }
   var noaaEncOverlayRef by remember { mutableStateOf<TilesOverlay?>(null) }
+  var myLocationOverlayRef by remember { mutableStateOf<MyLocationNewOverlay?>(null) }
 
   DisposableEffect(lifecycleOwner, mapViewRef) {
     val mapView = mapViewRef
@@ -258,10 +269,39 @@ fun RealWorldMapView(
         overlays.add(eventsOverlay)
         overlays.add(noaaOverlay)
         overlays.add(seamarkOverlay)
+
+        val hasLocationPerm =
+          ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+              PackageManager.PERMISSION_GRANTED
+        if (hasLocationPerm) {
+          val locationOverlay =
+            MyLocationNewOverlay(GpsMyLocationProvider(ctx.applicationContext), this).apply {
+              enableMyLocation()
+              disableFollowLocation()
+            }
+          myLocationOverlayRef = locationOverlay
+          overlays.add(locationOverlay)
+        }
+
+        addMapListener(
+          object : MapListener {
+            override fun onScroll(event: ScrollEvent?): Boolean {
+              val c = mapCenter
+              currentPanCallback?.invoke(c.latitude, c.longitude)
+              return false
+            }
+
+            override fun onZoom(event: ZoomEvent?): Boolean = false
+          }
+        )
         mapViewRef = this
       }
     },
     onRelease = { mv ->
+      myLocationOverlayRef?.disableMyLocation()
+      myLocationOverlayRef = null
       mv.tag = DETACHED_MAP_TAG
       mv.onDetach()
       if (mapViewRef === mv) {

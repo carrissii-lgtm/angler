@@ -210,10 +210,13 @@ fun StructureMapScreen(
   val userCatches = allUserCatches.filter { it.mapChartId == selectedChart.id }
   val communityPosts = allCommunityPosts.filter { it.mapChartId == selectedChart.id }
 
-  // Instant <0.2s zero-signal startup: render native Offline Vector Canvas on frame 1
-  var mapMode by remember { mutableStateOf(MapViewMode.STRUCTURE) }
+  // Default to real-world satellite map when online for hyper-local awareness, with offline vector fallback
+  var mapMode by remember {
+    mutableStateOf(if (isOnline) MapViewMode.SATELLITE else MapViewMode.STRUCTURE)
+  }
   var showSearchBar by remember { mutableStateOf(false) }
   var searchPlaceText by remember { mutableStateOf("") }
+  var pannedCenter by remember { mutableStateOf<Pair<Double, Double>?>(null) }
   var zoom by remember { mutableFloatStateOf(1f) }
   var panOffset by remember { mutableStateOf(Offset.Zero) }
   var palette by remember { mutableStateOf(DepthPalette.OCEANIC) }
@@ -595,6 +598,13 @@ fun StructureMapScreen(
           isPlacingWaypoint = false
           showAddWaypointDialog = true
         },
+        onMapPanned = { lat, lon ->
+          if (hypot(lat - mapFocusTarget.latitude, lon - mapFocusTarget.longitude) > 0.02) {
+            pannedCenter = lat to lon
+          } else {
+            pannedCenter = null
+          }
+        },
         modifier = Modifier.fillMaxSize().testTag("real_world_map_view"),
       )
     }
@@ -789,6 +799,21 @@ fun StructureMapScreen(
               modifier = Modifier.fillMaxWidth(),
             )
           }
+        }
+      }
+
+      val targetPan = pannedCenter
+      if (targetPan != null && mapMode != MapViewMode.STRUCTURE) {
+        FilledTonalButton(
+          onClick = {
+            viewModel.loadIntelForCoordinates(context, targetPan.first, targetPan.second)
+            pannedCenter = null
+          },
+          modifier = Modifier.align(Alignment.CenterHorizontally).testTag("search_this_area_btn"),
+        ) {
+          Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(Modifier.width(6.dp))
+          Text("Search This Area", style = MaterialTheme.typography.labelMedium)
         }
       }
 

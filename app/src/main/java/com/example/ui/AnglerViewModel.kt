@@ -1004,6 +1004,29 @@ class AnglerViewModel(
     }
   }
 
+  fun loadIntelForCoordinates(context: Context, lat: Double, lon: Double) {
+    viewModelScope.launch {
+      _isSearchingMap.value = true
+      isUsingPresetChart = false
+      val geoLabel =
+        guideAiRepository.reverseGeocodeLabel(context, lat, lon)
+          ?: String.format("%.3f, %.3f", lat, lon)
+      _mapFocusTarget.value =
+        MapFocusTarget(
+          label = geoLabel,
+          latitude = lat,
+          longitude = lon,
+          zoom = _mapFocusTarget.value.zoom.coerceAtLeast(11.5),
+          version = _mapFocusTarget.value.version + 1,
+        )
+      val liveWeather = repository.fetchLiveWeather(geoLabel, lat, lon)
+      _weather.value = liveWeather
+      _statusBanner.value = "Loaded nearby waters, species & tackle for $geoLabel"
+      fetchDynamicWaterBodyIntel(geoLabel, lat, lon, liveWeather, forceRefresh = false)
+      _isSearchingMap.value = false
+    }
+  }
+
   fun refreshActiveLocationIntel(forceRefresh: Boolean = true) {
     val focus = _mapFocusTarget.value
     if (isUsingPresetChart && !forceRefresh) {
