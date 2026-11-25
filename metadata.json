@@ -1,0 +1,6 @@
+{
+  "name": "AnglerIQ",
+  "description": "Offline bathymetric structure mapping, live weather and solunar telemetry, Gemini Vision catch logging & fish species database, smart tackle recommendations, and poach-proof angler community.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

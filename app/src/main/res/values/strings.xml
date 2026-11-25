@@ -1,0 +1,62 @@
+<resources>
+    <string name="app_name">AnglerIQ</string>
+
+    <!-- Navigation -->
+    <string name="nav_map">Map</string>
+    <string name="nav_catches">Catches</string>
+    <string name="nav_community">Community</string>
+    <string name="nav_fish_id">Fish ID</string>
+    <string name="nav_database">Fish DB</string>
+
+    <!-- Map & Structure Mapping -->
+    <string name="map_title">Structure Map</string>
+    <string name="map_add_pin">Add Structure</string>
+    <string name="map_tap_to_place">Tap anywhere on the water to drop a structure pin</string>
+    <string name="map_cancel_place">Cancel</string>
+    <string name="map_layer_contours">Contours</string>
+    <string name="map_layer_structures">Structures</string>
+    <string name="map_layer_catches">Catches</string>
+    <string name="map_log_here">Log Catch Here</string>
+    <string name="map_delete_pin">Remove Pin</string>
+
+    <!-- Catch Logging & Conditions -->
+    <string name="catches_title">Catch Log</string>
+    <string name="catches_log_cta">Log Catch</string>
+    <string name="catches_empty_title">No Catches Logged Yet</string>
+    <string name="catches_empty_body">Record your photo, species, location, date, rig setup, and whether the water is deep or has seaweed on the bottom.</string>
+    <string name="catches_autofill_gps">Use GPS &amp; Live Weather</string>
+    <string name="catches_pick_photo">Add Catch Photo</string>
+    <string name="catches_change_photo">Change Photo</string>
+    <string name="catches_save">Save Catch</string>
+    <string name="weather_loading">Fetching water &amp; sky conditions…</string>
+    <string name="weather_error_fallback">Live weather unavailable — showing offline forecast</string>
+
+    <!-- Rig & Water Info -->
+    <string name="rig_section_title">Rig Details (Optional)</string>
+    <string name="rig_rod">Rod</string>
+    <string name="rig_reel">Reel</string>
+    <string name="rig_line">Line</string>
+    <string name="rig_lure">Lure / Bait</string>
+    <string name="water_section_title">Water Conditions</string>
+    <string name="water_deep">Deep</string>
+    <string name="water_not_deep">Not Deep (Shallow)</string>
+    <string name="water_seaweed_yes">Seaweed on Bottom</string>
+    <string name="water_seaweed_no">Clean / No Seaweed</string>
+
+    <!-- Community -->
+    <string name="community_title">Angler Community</string>
+    <string name="community_sign_in">Sign in with Google</string>
+    <string name="community_post_cta">Share Catch</string>
+    <string name="community_cloud_notice">Live Cloud Community: Follow anglers, explore crowd-sourced catch locations, and exchange local tips &amp; rig advice.</string>
+
+    <!-- Fish Identification & Database -->
+    <string name="fish_id_title">Fish Identifier</string>
+    <string name="fish_id_pick_photo">Choose Fish Photo</string>
+    <string name="fish_id_analyze">Identify Fish with AI</string>
+    <string name="fish_id_firebase_notice">Powered by Gemini Vision AI + our 42-species offline Fish Database. Pick any photo or match by visual traits below.</string>
+    <string name="fish_id_trait_matcher">Visual Trait Matcher</string>
+    <string name="fish_db_title">Fish DB &amp; Rules</string>
+    <string name="fish_db_search_hint">Search species, state, or traits…</string>
+    <string name="fish_db_empty">No species match those filters.</string>
+    <string name="map_layer_public_land">Public Access</string>
+</resources>

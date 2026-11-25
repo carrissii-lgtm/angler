@@ -1,0 +1,317 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidCatchRecord(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        isValidString(data.speciesName, 1, 80) &&
+        (!('weightLbs' in data) || (data.weightLbs is number && data.weightLbs >= 0 && data.weightLbs <= 2000)) &&
+        (!('lengthIn' in data) || (data.lengthIn is number && data.lengthIn >= 0 && data.lengthIn <= 240)) &&
+        isValidString(data.locationName, 1, 120) &&
+        (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+        (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+        isValidString(data.mapChartId, 1, 60) &&
+        data.relX is number && data.relX >= 0 && data.relX <= 1 &&
+        data.relY is number && data.relY >= 0 && data.relY <= 1 &&
+        isValidString(data.rod, 0, 80) &&
+        isValidString(data.reel, 0, 80) &&
+        isValidString(data.line, 0, 80) &&
+        isValidString(data.lure, 0, 100) &&
+        data.deepWater is bool &&
+        (!('depthFt' in data) || (data.depthFt is int && data.depthFt >= 0 && data.depthFt <= 2000)) &&
+        data.hasSeaweed is bool &&
+        (!('waterTempF' in data) || (data.waterTempF is number && data.waterTempF >= 20 && data.waterTempF <= 120)) &&
+        isValidString(data.waterClarity, 1, 40) &&
+        isValidString(data.structureType, 1, 60) &&
+        isValidString(data.weatherCondition, 1, 60) &&
+        (!('airTempF' in data) || (data.airTempF is number && data.airTempF >= -60 && data.airTempF <= 140)) &&
+        (!('windSpeedMph' in data) || (data.windSpeedMph is number && data.windSpeedMph >= 0 && data.windSpeedMph <= 150)) &&
+        isValidString(data.windDirection, 1, 8) &&
+        (!('pressureInHg' in data) || (data.pressureInHg is number && data.pressureInHg >= 25 && data.pressureInHg <= 33)) &&
+        isValidString(data.pressureTrend, 1, 20) &&
+        isValidString(data.moonPhase, 1, 40) &&
+        (!('localPhotoPath' in data) || isValidString(data.localPhotoPath, 0, 300)) &&
+        isValidString(data.notes, 0, 600) &&
+        data.sharedToCommunity is bool &&
+        data.caughtAtMillis is int && data.caughtAtMillis > 0 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidWaypointPin(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        isValidString(data.mapChartId, 1, 60) &&
+        isValidString(data.name, 1, 80) &&
+        data.waypointKind in ['STRUCTURE', 'FISHED', 'WANT_TO_FISH'] &&
+        isValidString(data.structureType, 1, 60) &&
+        isValidString(data.bottomComposition, 1, 60) &&
+        data.depthFt is int && data.depthFt >= 0 && data.depthFt <= 2000 &&
+        data.deepWater is bool &&
+        data.hasSeaweed is bool &&
+        data.relX is number && data.relX >= 0 && data.relX <= 1 &&
+        data.relY is number && data.relY >= 0 && data.relY <= 1 &&
+        data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+        data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+        isValidString(data.notes, 0, 500) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTackleItem(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        isValidString(data.name, 1, 80) &&
+        isValidString(data.category, 1, 40) &&
+        isValidString(data.colorPattern, 1, 50) &&
+        isValidString(data.weightOz, 0, 20) &&
+        data.targetDepth in ['SHALLOW', 'MID', 'DEEP'] &&
+        data.weedless is bool &&
+        data.clarityMatch in ['CLEAR', 'STAINED', 'MURKY', 'ALL'] &&
+        data.quantity is int && data.quantity >= 1 && data.quantity <= 999 &&
+        isValidString(data.notes, 0, 300) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGuideTrip(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        isValidString(data.captainOrOutfitter, 1, 100) &&
+        isValidString(data.region, 1, 100) &&
+        isValidString(data.targetSpecies, 1, 80) &&
+        isValidString(data.tripDateLabel, 1, 40) &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        isValidString(data.notes, 0, 500) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCommunityCatch(data) {
+      return data.authorId is string &&
+        isValidString(data.anglerName, 1, 60) &&
+        data.visibility == 'public' &&
+        isValidString(data.speciesName, 1, 80) &&
+        (!('weightLbs' in data) || (data.weightLbs is number && data.weightLbs >= 0 && data.weightLbs <= 2000)) &&
+        (!('lengthIn' in data) || (data.lengthIn is number && data.lengthIn >= 0 && data.lengthIn <= 240)) &&
+        isValidString(data.regionLabel, 1, 120) &&
+        isValidString(data.mapChartId, 1, 60) &&
+        data.relX is number && data.relX >= 0 && data.relX <= 1 &&
+        data.relY is number && data.relY >= 0 && data.relY <= 1 &&
+        (!('fuzzedLat' in data) || (data.fuzzedLat is number && data.fuzzedLat >= -90 && data.fuzzedLat <= 90)) &&
+        (!('fuzzedLon' in data) || (data.fuzzedLon is number && data.fuzzedLon >= -180 && data.fuzzedLon <= 180)) &&
+        data.coordinateFuzzed is bool &&
+        data.verifiedCatch is bool &&
+        isValidString(data.rod, 0, 80) &&
+        isValidString(data.reel, 0, 80) &&
+        isValidString(data.line, 0, 80) &&
+        isValidString(data.lure, 0, 100) &&
+        data.deepWater is bool &&
+        data.hasSeaweed is bool &&
+        isValidString(data.weatherSummary, 0, 140) &&
+        isValidString(data.notes, 0, 500) &&
+        data.caughtAtMillis is int && data.caughtAtMillis > 0 &&
+        data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 100000 &&
+        data.likedBy is list && data.likedBy.size() <= 500 &&
+        (data.likedBy.size() == 0 || data.likedBy[0] is string) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/catches/{catchId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(catchId);
+      allow create: if isOwner(userId) &&
+                       isValidId(catchId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'speciesName', 'locationName', 'mapChartId', 'relX', 'relY',
+                         'rod', 'reel', 'line', 'lure', 'deepWater', 'hasSeaweed',
+                         'waterClarity', 'structureType', 'weatherCondition', 'windDirection',
+                         'pressureTrend', 'moonPhase', 'notes', 'sharedToCommunity',
+                         'caughtAtMillis', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'speciesName', 'weightLbs', 'lengthIn', 'locationName',
+                         'latitude', 'longitude', 'mapChartId', 'relX', 'relY',
+                         'rod', 'reel', 'line', 'lure', 'deepWater', 'depthFt',
+                         'hasSeaweed', 'waterTempF', 'waterClarity', 'structureType',
+                         'weatherCondition', 'airTempF', 'windSpeedMph', 'windDirection',
+                         'pressureInHg', 'pressureTrend', 'moonPhase', 'localPhotoPath',
+                         'notes', 'sharedToCommunity', 'caughtAtMillis', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCatchRecord(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(catchId) &&
+                       isValidCatchRecord(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'speciesName', 'weightLbs', 'lengthIn', 'locationName',
+                         'latitude', 'longitude', 'mapChartId', 'relX', 'relY',
+                         'rod', 'reel', 'line', 'lure', 'deepWater', 'depthFt',
+                         'hasSeaweed', 'waterTempF', 'waterClarity', 'structureType',
+                         'weatherCondition', 'airTempF', 'windSpeedMph', 'windDirection',
+                         'pressureInHg', 'pressureTrend', 'moonPhase', 'localPhotoPath',
+                         'notes', 'sharedToCommunity', 'caughtAtMillis', 'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(catchId);
+    }
+
+    match /users/{userId}/waypoints/{waypointId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(waypointId);
+      allow create: if isOwner(userId) &&
+                       isValidId(waypointId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'mapChartId', 'name', 'waypointKind', 'structureType',
+                         'bottomComposition', 'depthFt', 'deepWater', 'hasSeaweed',
+                         'relX', 'relY', 'latitude', 'longitude', 'notes', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'mapChartId', 'name', 'waypointKind', 'structureType',
+                         'bottomComposition', 'depthFt', 'deepWater', 'hasSeaweed',
+                         'relX', 'relY', 'latitude', 'longitude', 'notes', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidWaypointPin(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(waypointId) &&
+                       isValidWaypointPin(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'waypointKind', 'structureType', 'bottomComposition',
+                         'depthFt', 'deepWater', 'hasSeaweed', 'relX', 'relY',
+                         'latitude', 'longitude', 'notes', 'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(waypointId);
+    }
+
+    match /users/{userId}/tackle/{tackleId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(tackleId);
+      allow create: if isOwner(userId) &&
+                       isValidId(tackleId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'name', 'category', 'colorPattern', 'weightOz',
+                         'targetDepth', 'weedless', 'clarityMatch', 'quantity', 'notes',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'category', 'colorPattern', 'weightOz',
+                         'targetDepth', 'weedless', 'clarityMatch', 'quantity', 'notes',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTackleItem(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(tackleId) &&
+                       isValidTackleItem(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'category', 'colorPattern', 'weightOz',
+                         'targetDepth', 'weedless', 'clarityMatch', 'quantity',
+                         'notes', 'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(tackleId);
+    }
+
+    match /users/{userId}/guide_trips/{tripId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(tripId);
+      allow create: if isOwner(userId) &&
+                       isValidId(tripId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'captainOrOutfitter', 'region', 'targetSpecies',
+                         'tripDateLabel', 'rating', 'notes', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'captainOrOutfitter', 'region', 'targetSpecies',
+                         'tripDateLabel', 'rating', 'notes', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidGuideTrip(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(tripId) &&
+                       isValidGuideTrip(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'captainOrOutfitter', 'region', 'targetSpecies',
+                         'tripDateLabel', 'rating', 'notes', 'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(tripId);
+    }
+
+    match /community_catches/{postId} {
+      allow list: if isSignedIn() && resource.data.visibility == 'public';
+      allow get: if isSignedIn() && isValidId(postId) && resource.data.visibility == 'public';
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().likesCount == 0 &&
+                       incoming().likedBy.size() == 0 &&
+                       incoming().keys().hasAll([
+                         'authorId', 'anglerName', 'visibility', 'speciesName', 'regionLabel',
+                         'mapChartId', 'relX', 'relY', 'coordinateFuzzed', 'verifiedCatch',
+                         'rod', 'reel', 'line', 'lure', 'deepWater', 'hasSeaweed',
+                         'weatherSummary', 'notes', 'caughtAtMillis', 'likesCount', 'likedBy',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorId', 'anglerName', 'visibility', 'speciesName',
+                         'weightLbs', 'lengthIn', 'regionLabel', 'mapChartId', 'relX', 'relY',
+                         'fuzzedLat', 'fuzzedLon', 'coordinateFuzzed', 'verifiedCatch',
+                         'rod', 'reel', 'line', 'lure', 'deepWater', 'hasSeaweed',
+                         'weatherSummary', 'notes', 'caughtAtMillis', 'likesCount', 'likedBy',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCommunityCatch(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidCommunityCatch(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().visibility == existing().visibility &&
+                       (
+                         // Action 1: Author edits post notes/rig
+                         (
+                           existing().authorId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'rod', 'reel', 'line', 'lure', 'notes', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Any signed-in angler toggles a like
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'likesCount', 'likedBy', 'updatedAt'
+                           ])
+                         )
+                       );
+      allow delete: if isSignedIn() && isValidId(postId) && existing().authorId == request.auth.uid;
+    }
+  }
+}

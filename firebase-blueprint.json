@@ -1,0 +1,186 @@
+{
+  "entities": {
+    "CatchRecord": {
+      "title": "CatchRecord",
+      "description": "Personal angler catch log with photo path, species, location, rig details, water depth/seaweed conditions, and weather telemetry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "speciesName": { "type": "string" },
+        "weightLbs": { "type": "number" },
+        "lengthIn": { "type": "number" },
+        "locationName": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "mapChartId": { "type": "string" },
+        "relX": { "type": "number" },
+        "relY": { "type": "number" },
+        "rod": { "type": "string" },
+        "reel": { "type": "string" },
+        "line": { "type": "string" },
+        "lure": { "type": "string" },
+        "deepWater": { "type": "boolean" },
+        "depthFt": { "type": "integer" },
+        "hasSeaweed": { "type": "boolean" },
+        "waterTempF": { "type": "number" },
+        "waterClarity": { "type": "string" },
+        "structureType": { "type": "string" },
+        "weatherCondition": { "type": "string" },
+        "airTempF": { "type": "number" },
+        "windSpeedMph": { "type": "number" },
+        "windDirection": { "type": "string" },
+        "pressureInHg": { "type": "number" },
+        "pressureTrend": { "type": "string" },
+        "moonPhase": { "type": "string" },
+        "localPhotoPath": { "type": "string" },
+        "notes": { "type": "string" },
+        "sharedToCommunity": { "type": "boolean" },
+        "caughtAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "userId", "speciesName", "locationName", "mapChartId", "relX", "relY",
+        "rod", "reel", "line", "lure", "deepWater", "hasSeaweed",
+        "waterClarity", "structureType", "weatherCondition", "windDirection",
+        "pressureTrend", "moonPhase", "notes", "sharedToCommunity",
+        "caughtAtMillis", "createdAt", "updatedAt"
+      ]
+    },
+    "WaypointPin": {
+      "title": "WaypointPin",
+      "description": "Offline-cached fishing waypoint or underwater structure marker (STRUCTURE, FISHED, or WANT_TO_FISH).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "mapChartId": { "type": "string" },
+        "name": { "type": "string" },
+        "waypointKind": { "type": "string", "enum": ["STRUCTURE", "FISHED", "WANT_TO_FISH"] },
+        "structureType": { "type": "string" },
+        "bottomComposition": { "type": "string" },
+        "depthFt": { "type": "integer" },
+        "deepWater": { "type": "boolean" },
+        "hasSeaweed": { "type": "boolean" },
+        "relX": { "type": "number" },
+        "relY": { "type": "number" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "mapChartId", "name", "waypointKind", "structureType",
+        "bottomComposition", "depthFt", "deepWater", "hasSeaweed",
+        "relX", "relY", "latitude", "longitude", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "TackleItem": {
+      "title": "TackleItem",
+      "description": "User tacklebox item used by the Smart Lure Recommendation Engine.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "colorPattern": { "type": "string" },
+        "weightOz": { "type": "string" },
+        "targetDepth": { "type": "string", "enum": ["SHALLOW", "MID", "DEEP"] },
+        "weedless": { "type": "boolean" },
+        "clarityMatch": { "type": "string", "enum": ["CLEAR", "STAINED", "MURKY", "ALL"] },
+        "quantity": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "name", "category", "colorPattern", "weightOz",
+        "targetDepth", "weedless", "clarityMatch", "quantity", "notes",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "GuideTrip": {
+      "title": "GuideTrip",
+      "description": "Planned or reviewed trip with a local fishing guide or charter.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "captainOrOutfitter": { "type": "string" },
+        "region": { "type": "string" },
+        "targetSpecies": { "type": "string" },
+        "tripDateLabel": { "type": "string" },
+        "rating": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "captainOrOutfitter", "region", "targetSpecies",
+        "tripDateLabel", "rating", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "CommunityCatchPost": {
+      "title": "CommunityCatchPost",
+      "description": "Poach-proof community catch report shared across signed-in anglers.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "anglerName": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "speciesName": { "type": "string" },
+        "weightLbs": { "type": "number" },
+        "lengthIn": { "type": "number" },
+        "regionLabel": { "type": "string" },
+        "mapChartId": { "type": "string" },
+        "relX": { "type": "number" },
+        "relY": { "type": "number" },
+        "fuzzedLat": { "type": "number" },
+        "fuzzedLon": { "type": "number" },
+        "coordinateFuzzed": { "type": "boolean" },
+        "verifiedCatch": { "type": "boolean" },
+        "rod": { "type": "string" },
+        "reel": { "type": "string" },
+        "line": { "type": "string" },
+        "lure": { "type": "string" },
+        "deepWater": { "type": "boolean" },
+        "hasSeaweed": { "type": "boolean" },
+        "weatherSummary": { "type": "string" },
+        "notes": { "type": "string" },
+        "caughtAtMillis": { "type": "integer" },
+        "likesCount": { "type": "integer" },
+        "likedBy": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "authorId", "anglerName", "visibility", "speciesName", "regionLabel",
+        "mapChartId", "relX", "relY", "coordinateFuzzed", "verifiedCatch",
+        "rod", "reel", "line", "lure", "deepWater", "hasSeaweed",
+        "weatherSummary", "notes", "caughtAtMillis", "likesCount", "likedBy",
+        "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/catches/{catchId}": {
+      "schema": { "$ref": "#/entities/CatchRecord" },
+      "description": "User-owned personal catch logs"
+    },
+    "/users/{userId}/waypoints/{waypointId}": {
+      "schema": { "$ref": "#/entities/WaypointPin" },
+      "description": "User-owned underwater structure pins and fished/want-to-fish waypoints"
+    },
+    "/users/{userId}/tackle/{tackleId}": {
+      "schema": { "$ref": "#/entities/TackleItem" },
+      "description": "User-owned smart tacklebox inventory"
+    },
+    "/users/{userId}/guide_trips/{tripId}": {
+      "schema": { "$ref": "#/entities/GuideTrip" },
+      "description": "User-owned charter and guide trip notes"
+    },
+    "/community_catches/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityCatchPost" },
+      "description": "Poach-proof verified community catch reports shared across signed-in anglers"
+    }
+  }
+}
