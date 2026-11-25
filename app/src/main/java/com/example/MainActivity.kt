@@ -178,8 +178,13 @@ class MainActivity : ComponentActivity() {
     }
 
     setContent {
+      val incomingTripUri =
+        remember(intent?.dataString) {
+          intent?.data?.takeIf { it.scheme == "angleriq" && it.host == "trip" }?.toString()
+        }
       CastlineTheme {
         AppNavigation(
+          incomingTripLink = incomingTripUri,
           onRequestCatchCameraPermission = { onResult ->
             requestCatchLoggingPermissions(onCameraResult = onResult)
           },
@@ -194,6 +199,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppNavigation(
+  incomingTripLink: String? = null,
   onRequestCatchCameraPermission: ((Boolean) -> Unit) -> Unit,
   onEnsureLaunchPermissions: ((Boolean) -> Unit) -> Unit,
 ) {
@@ -220,6 +226,7 @@ private fun AppNavigation(
       )
     AnglerMainScaffold(
       viewModel = viewModel,
+      incomingTripLink = incomingTripLink,
       onRequestCatchCameraPermission = onRequestCatchCameraPermission,
       onEnsureLaunchPermissions = onEnsureLaunchPermissions,
     )
@@ -229,12 +236,19 @@ private fun AppNavigation(
 @Composable
 private fun AnglerMainScaffold(
   viewModel: AnglerViewModel,
+  incomingTripLink: String? = null,
   onRequestCatchCameraPermission: ((Boolean) -> Unit) -> Unit,
   onEnsureLaunchPermissions: ((Boolean) -> Unit) -> Unit,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val credentialManager = remember(context) { CredentialManager.create(context) }
+
+  LaunchedEffect(incomingTripLink) {
+    if (!incomingTripLink.isNullOrBlank()) {
+      viewModel.importDesktopTripPlan(context, incomingTripLink)
+    }
+  }
 
   LaunchedEffect(viewModel.currentUserId) {
     onEnsureLaunchPermissions { locationGranted ->

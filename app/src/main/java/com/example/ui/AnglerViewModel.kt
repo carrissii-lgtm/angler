@@ -1593,6 +1593,92 @@ class AnglerViewModel(
     }
   }
 
+  fun importDesktopTripPlan(context: Context, payloadOrLink: String) {
+    viewModelScope.launch {
+      try {
+        val raw = payloadOrLink.trim()
+        val jsonText =
+          when {
+            raw.startsWith("angleriq://", ignoreCase = true) -> {
+              val dataParam = android.net.Uri.parse(raw).getQueryParameter("data")
+                ?: throw IllegalArgumentException("Missing trip data parameter.")
+              String(
+                android.util.Base64.decode(
+                  dataParam,
+                  android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+                ),
+                Charsets.UTF_8,
+              )
+            }
+            raw.startsWith("{") -> raw
+            else ->
+              String(
+                android.util.Base64.decode(
+                  raw,
+                  android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+                ),
+                Charsets.UTF_8,
+              )
+          }
+        val obj = org.json.JSONObject(jsonText)
+        val tripName = obj.optString("tripName", "Desktop Trip").ifBlank { "Desktop Trip" }
+        val spotsArr = obj.optJSONArray("spots") ?: org.json.JSONArray()
+        val baitsArr = obj.optJSONArray("baits") ?: org.json.JSONArray()
+        val baitsList = (0 until baitsArr.length()).mapNotNull { baitsArr.optString(it).takeIf { b -> b.isNotBlank() } }
+        val baitSuffix = if (baitsList.isNotEmpty()) " | Baits: ${baitsList.joinToString(", ")}" else ""
+
+        var savedCount = 0
+        var firstLat: Double? = obj.optDouble("targetLat").takeIf { !it.isNaN() }
+        var firstLon: Double? = obj.optDouble("targetLon").takeIf { !it.isNaN() }
+        val localOnly = _isLocationPrivate.value
+
+        for (i in 0 until spotsArr.length()) {
+          val s = spotsArr.optJSONObject(i) ?: continue
+          val lat = s.optDouble("lat")
+          val lon = s.optDouble("lon")
+          if (lat.isNaN() || lon.isNaN()) continue
+          if (firstLat == null) firstLat = lat
+          if (firstLon == null) firstLon = lon
+          val category = s.optString("category", "Spot")
+          val name = s.optString("name", "Spot ${i + 1}").ifBlank { "Spot ${i + 1}" }
+          val notes = s.optString("notes", "")
+          val pin =
+            WaypointPin(
+              id = "dt_${System.currentTimeMillis()}_$i",
+              mapChartId = _selectedChart.value.id,
+              name = "[$category] $name",
+              notes = "$notes$baitSuffix".trim(),
+              latitude = lat,
+              longitude = lon,
+              createdAtMillis = System.currentTimeMillis(),
+            )
+          val res = repository.addWaypoint(currentUserId, pin, keepLocalOnly = localOnly)
+          if (res.isSuccess) savedCount++
+        }
+
+        if (firstLat != null && firstLon != null) {
+          isUsingPresetChart = false
+          _mapFocusTarget.value =
+            MapFocusTarget(
+              label = tripName,
+              latitude = firstLat,
+              longitude = firstLon,
+              zoom = 13.0,
+              version = _mapFocusTarget.value.version + 1,
+            )
+          val liveWeather = repository.fetchLiveWeather(tripName, firstLat, firstLon)
+          _weather.value = liveWeather
+          fetchDynamicWaterBodyIntel(tripName, firstLat, firstLon, liveWeather, forceRefresh = false)
+        }
+        _statusBanner.value =
+          "Synced '$tripName' from desktop ($savedCount spot${if (savedCount == 1) "" else "s"})$baitSuffix"
+      } catch (e: Exception) {
+        _actionError.value =
+          "Could not import desktop trip plan: ${e.localizedMessage ?: "Invalid format"}"
+      }
+    }
+  }
+
   fun exportWaypointsToGpx(context: Context): Uri? {
     val allPins = (waypointsState.value as? UiState.Success)?.data.orEmpty()
     if (allPins.isEmpty()) {
