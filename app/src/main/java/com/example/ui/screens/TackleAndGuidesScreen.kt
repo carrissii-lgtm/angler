@@ -70,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.billing.ProFeature
 import com.example.data.remote.GuideTrip
 import com.example.data.remote.TackleItem
 import com.example.ui.AnglerViewModel
@@ -87,6 +88,7 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
   val catchesState by viewModel.catchesState.collectAsStateWithLifecycle()
   val guideTripsState by viewModel.guideTripsState.collectAsStateWithLifecycle()
   val weather by viewModel.weather.collectAsStateWithLifecycle()
+  val billingState by viewModel.billingState.collectAsStateWithLifecycle()
   val waterBodyIntelState by viewModel.waterBodyIntelState.collectAsStateWithLifecycle()
   val selectedPlanDayIndex by viewModel.selectedPlanDayIndex.collectAsStateWithLifecycle()
   val waterIntel = (waterBodyIntelState as? UiState.Success)?.data
@@ -290,13 +292,24 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
                 )
               }
 
+              val hasSmartTackleAccess = billingState.canAccess(ProFeature.SMART_TACKLE_ENGINE)
+              val visibleRecs =
+                if (hasSmartTackleAccess) recommendations else recommendations.take(1)
               Text(
                 text = "Top ${recommendations.size} Bait & Lure Suggestions (How to Fish Today)",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
               )
-              recommendations.forEachIndexed { idx, rec ->
+              visibleRecs.forEachIndexed { idx, rec ->
                 RecommendationRow(rec = rec, rank = idx + 1)
+              }
+              if (!hasSmartTackleAccess && recommendations.size > 1) {
+                FilledTonalButton(
+                  onClick = { viewModel.openProPaywall(ProFeature.SMART_TACKLE_ENGINE) },
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Text("Unlock Picks #2–#${recommendations.size} (AnglerIQ Pro)")
+                }
               }
             }
           }

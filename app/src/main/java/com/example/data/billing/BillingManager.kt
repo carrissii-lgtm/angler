@@ -66,6 +66,10 @@ enum class ProFeature(
     title = "Vault CSV & JSON Exports",
     benefit = "Export your complete catch log and environmental telemetry anytime.",
   ),
+  SMART_TACKLE_ENGINE(
+    title = "Smart Tackle & Top 5 Lure Engine",
+    benefit = "Condition-aware top 5 bait picks, retrieve instructions & tacklebox inventory.",
+  ),
 }
 
 data class BillingPlanOption(
