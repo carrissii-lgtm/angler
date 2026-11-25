@@ -87,7 +87,9 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
   val catchesState by viewModel.catchesState.collectAsStateWithLifecycle()
   val guideTripsState by viewModel.guideTripsState.collectAsStateWithLifecycle()
   val weather by viewModel.weather.collectAsStateWithLifecycle()
+  val waterBodyIntelState by viewModel.waterBodyIntelState.collectAsStateWithLifecycle()
   val selectedPlanDayIndex by viewModel.selectedPlanDayIndex.collectAsStateWithLifecycle()
+  val waterIntel = (waterBodyIntelState as? UiState.Success)?.data
   val selectedChart by viewModel.selectedChart.collectAsStateWithLifecycle()
 
   var selectedTab by remember { mutableIntStateOf(0) } // 0 = Tacklebox, 1 = Guides & Charters
@@ -165,7 +167,7 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
           }
         }
       val recommendations =
-        remember(ownedTackle, clarity, deepWater, hasSeaweed, effectiveWeather, pastCatches) {
+        remember(ownedTackle, clarity, deepWater, hasSeaweed, effectiveWeather, pastCatches, waterIntel) {
           viewModel.recommendLures(
             tackleItems = ownedTackle,
             waterClarity = clarity,
@@ -173,6 +175,7 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
             hasSeaweed = hasSeaweed,
             weatherCond = effectiveWeather,
             pastCatches = pastCatches,
+            waterIntel = waterIntel,
           )
         }
 
@@ -228,6 +231,42 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
 
+              // Local Fishing Conditions Summary
+              Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Column(
+                  modifier = Modifier.padding(10.dp),
+                  verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                  Text(
+                    text = "Local Conditions: ${waterIntel?.locationName ?: effectiveWeather.locationLabel}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                  )
+                  Text(
+                    text =
+                      buildString {
+                        append("Water: $clarity")
+                        if (waterIntel != null) {
+                          append(" • ${waterIntel.conditions.waterTempF.roundToInt()}°F (${waterIntel.waterType})")
+                        }
+                        append(" • Sky: ${effectiveWeather.conditionLabel} (${effectiveWeather.cloudCoverPercent}% clouds)")
+                      },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                  Text(
+                    text =
+                      "Pressure: ${"%.2f".format(effectiveWeather.pressureInHg)} inHg (${effectiveWeather.pressureTrend}, ${effectiveWeather.frontPhase}) • Wind ${effectiveWeather.windSpeedMph.roundToInt()} mph",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+
               FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -251,19 +290,13 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
                 )
               }
 
-              val displayedRecs =
-                if (showAllLurePicks) recommendations else recommendations.take(1)
-              displayedRecs.forEach { rec -> RecommendationRow(rec = rec) }
-              if (recommendations.size > 1) {
-                TextButton(
-                  onClick = { showAllLurePicks = !showAllLurePicks },
-                  modifier = Modifier.align(Alignment.End),
-                ) {
-                  Text(
-                    if (showAllLurePicks) "Show top pick only"
-                    else "Show all ${recommendations.size} picks"
-                  )
-                }
+              Text(
+                text = "Top ${recommendations.size} Bait & Lure Suggestions (How to Fish Today)",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+              )
+              recommendations.forEachIndexed { idx, rec ->
+                RecommendationRow(rec = rec, rank = idx + 1)
               }
             }
           }
@@ -532,7 +565,7 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
 }
 
 @Composable
-private fun RecommendationRow(rec: LureRecommendation) {
+private fun RecommendationRow(rec: LureRecommendation, rank: Int = 1) {
   Surface(
     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
     shape = RoundedCornerShape(14.dp),
@@ -546,7 +579,7 @@ private fun RecommendationRow(rec: LureRecommendation) {
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
-          text = rec.title,
+          text = "#$rank • ${rec.title}",
           style = MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.Bold,
           modifier = Modifier.weight(1f),
