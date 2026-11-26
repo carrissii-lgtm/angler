@@ -38,11 +38,16 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -109,6 +114,14 @@ class OfflineTripPackManager(private val appContext: Context) {
   private val pendingQueueFile: File by lazy { File(pendingDir, "queue.json") }
   private val lastKnownIntelFile: File by lazy { File(packsDir, "last_known_intel.json") }
   private val lastKnownWeatherFile: File by lazy { File(packsDir, "last_known_weather.json") }
+  private val lastGoodOsmDir: File by lazy { File(appContext.filesDir, "last_good_osm").apply { mkdirs() } }
+  private val lastGoodWeatherDir: File by lazy { File(appContext.filesDir, "last_good_weather").apply { mkdirs() } }
+  private val migrationPrefs
+    get() = appContext.getSharedPreferences("angleriq_cache_migration", Context.MODE_PRIVATE)
+
+  private val connectivityJob = SupervisorJob()
+  private val connectivityScope = CoroutineScope(connectivityJob + Dispatchers.Main.immediate)
+  private var offlineConfirmJob: Job? = null
 
   private val tileHttpClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
@@ -134,17 +147,16 @@ class OfflineTripPackManager(private val appContext: Context) {
   private val networkCallback =
     object : ConnectivityManager.NetworkCallback() {
       override fun onAvailable(network: Network) {
-        _isOnline.value = checkOnlineNow()
+        reportConnectivity(checkOnlineNow())
       }
 
       override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-        _isOnline.value =
-          capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        // Use the same rule as checkOnlineNow() (validated OR wifi/cell) and debounce drops.
+        reportConnectivity(checkOnlineNow())
       }
 
       override fun onLost(network: Network) {
-        _isOnline.value = checkOnlineNow()
+        reportConnectivity(checkOnlineNow())
       }
     }
 
@@ -158,12 +170,37 @@ class OfflineTripPackManager(private val appContext: Context) {
   }
 
   fun close() {
+    offlineConfirmJob?.cancel()
+    connectivityJob.cancel()
     if (networkCallbackRegistered) {
       try {
         connectivityManager?.unregisterNetworkCallback(networkCallback)
       } catch (_: Exception) {}
       networkCallbackRegistered = false
     }
+  }
+
+  /**
+   * Going online is immediate. Going offline requires two failed checks ~2s apart
+   * so a single flicker or slow request does not flip the app into "weak signal".
+   */
+  private fun reportConnectivity(online: Boolean) {
+    if (online) {
+      offlineConfirmJob?.cancel()
+      _isOnline.value = true
+      return
+    }
+    if (offlineConfirmJob?.isActive == true) return
+    offlineConfirmJob =
+      connectivityScope.launch {
+        delay(2_000)
+        if (checkOnlineNow()) {
+          _isOnline.value = true
+          return@launch
+        }
+        delay(2_000)
+        _isOnline.value = checkOnlineNow()
+      }
   }
 
   fun checkOnlineNow(): Boolean {
@@ -183,9 +220,39 @@ class OfflineTripPackManager(private val appContext: Context) {
   suspend fun hydrateFromDisk() =
     withContext(Dispatchers.IO) {
       configurePersistentTileStore()
+      purgeLegacyGeminiIntelIfNeeded()
       _packs.value = loadAllPacksFromDisk()
       _pendingScans.value = loadPendingScansFromDisk()
     }
+
+  /** First launch of v5: drop Gemini coastal Spot Intel lists only. Keep catches and user vault data. */
+  fun purgeLegacyGeminiIntelIfNeeded() {
+    if (migrationPrefs.getInt("legacy_intel_purge_version", 0) >= LastGoodSpotCache.PURGE_VERSION) return
+    try {
+      loadLastKnownIntel()?.let { intel ->
+        if (!LastGoodSpotCache.isOsmQuality(intel)) {
+          if (lastKnownIntelFile.exists()) lastKnownIntelFile.delete()
+        }
+      }
+      loadAllPacksFromDisk().forEach { pack ->
+        if (pack.intel.nearbyWaters.isNotEmpty() && !LastGoodSpotCache.isOsmQuality(pack.intel)) {
+          val cleaned =
+            pack.copy(
+              intel =
+                pack.intel.copy(
+                  nearbyWaters = emptyList(),
+                  nearbyWatersSource = "none",
+                  nearbyWatersLookupNote = "Legacy AI water list cleared in v5. Refresh on a good signal to save OSM waters.",
+                )
+            )
+          savePackToDisk(cleaned)
+        }
+      }
+    } catch (e: Exception) {
+      Log.w(OFFLINE_TAG, "Legacy Gemini intel purge failed", e)
+    }
+    migrationPrefs.edit().putInt("legacy_intel_purge_version", LastGoodSpotCache.PURGE_VERSION).apply()
+  }
 
   fun configurePersistentTileStore() {
     val cfg = Configuration.getInstance()
@@ -430,10 +497,10 @@ class OfflineTripPackManager(private val appContext: Context) {
 
   fun saveLastKnownSnapshot(intel: WaterBodyIntelligence?, weather: WeatherConditions?) {
     try {
-      if (intel != null) {
+      if (intel != null && LastGoodSpotCache.isOsmQuality(intel)) {
         lastKnownIntelFile.writeText(intelToJson(intel).toString())
       }
-      if (weather != null) {
+      if (weather != null && weather.isLive) {
         lastKnownWeatherFile.writeText(weatherToJson(weather).toString())
       }
     } catch (e: Exception) {
@@ -454,6 +521,62 @@ class OfflineTripPackManager(private val appContext: Context) {
     return try {
       if (!lastKnownWeatherFile.exists()) return null
       jsonToWeather(JSONObject(lastKnownWeatherFile.readText()))
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  fun saveLastGoodOsmIntel(lat: Double, lon: Double, intel: WaterBodyIntelligence) {
+    if (!LastGoodSpotCache.isOsmQuality(intel)) return
+    try {
+      val file = File(lastGoodOsmDir, LastGoodSpotCache.areaKey(lat, lon) + ".json")
+      file.writeText(intelToJson(intel).toString())
+      saveLastKnownSnapshot(intel, null)
+    } catch (e: Exception) {
+      Log.w(OFFLINE_TAG, "Could not save last-good OSM waters", e)
+    }
+  }
+
+  fun loadLastGoodOsmIntel(lat: Double, lon: Double): WaterBodyIntelligence? {
+    return try {
+      val file = File(lastGoodOsmDir, LastGoodSpotCache.areaKey(lat, lon) + ".json")
+      if (file.exists()) {
+        val intel = jsonToIntel(JSONObject(file.readText()))
+        if (LastGoodSpotCache.isOsmQuality(intel)) return intel
+      }
+      val last = loadLastKnownIntel()
+      if (LastGoodSpotCache.isOsmQuality(last) && last != null && LastGoodSpotCache.areaKey(last.latitude, last.longitude) == LastGoodSpotCache.areaKey(lat, lon)) {
+        return last
+      }
+      null
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  fun saveLastGoodWeather(lat: Double, lon: Double, weather: WeatherConditions) {
+    if (!weather.isLive) return
+    try {
+      val file = File(lastGoodWeatherDir, LastGoodSpotCache.areaKey(lat, lon) + ".json")
+      file.writeText(weatherToJson(weather).toString())
+      saveLastKnownSnapshot(null, weather)
+    } catch (e: Exception) {
+      Log.w(OFFLINE_TAG, "Could not save last-good weather", e)
+    }
+  }
+
+  fun loadLastGoodWeather(lat: Double, lon: Double): WeatherConditions? {
+    return try {
+      val file = File(lastGoodWeatherDir, LastGoodSpotCache.areaKey(lat, lon) + ".json")
+      if (file.exists()) {
+        val w = jsonToWeather(JSONObject(file.readText()))
+        if (w.isLive) return w
+      }
+      val last = loadLastKnownWeather()
+      if (last != null && last.isLive && LastGoodSpotCache.areaKey(last.latitude, last.longitude) == LastGoodSpotCache.areaKey(lat, lon)) {
+        return last
+      }
+      null
     } catch (_: Exception) {
       null
     }
@@ -676,6 +799,8 @@ class OfflineTripPackManager(private val appContext: Context) {
       put("stockingStatusSummary", intel.stockingStatusSummary)
       put("isPresetOffline", intel.isPresetOffline)
       put("generatedAtMillis", intel.generatedAtMillis)
+      put("nearbyWatersSource", intel.nearbyWatersSource)
+      put("nearbyWatersLookupNote", intel.nearbyWatersLookupNote ?: "")
       put(
         "nearbyWaters",
         JSONArray().apply {
@@ -916,6 +1041,8 @@ class OfflineTripPackManager(private val appContext: Context) {
       stockingReports = stocking,
       isPresetOffline = o.optBoolean("isPresetOffline", false),
       generatedAtMillis = o.optLong("generatedAtMillis", System.currentTimeMillis()),
+      nearbyWatersSource = o.optString("nearbyWatersSource", ""),
+      nearbyWatersLookupNote = o.optString("nearbyWatersLookupNote").takeIf { it.isNotBlank() },
     )
   }
 
@@ -1036,7 +1163,8 @@ class OfflineTripPackManager(private val appContext: Context) {
       put("majorBiteWindow", w.majorBiteWindow)
       put("biteRating", w.biteRating)
       put("biteScore", w.biteScore)
-      put("isLive", false)
+      put("isLive", w.isLive)
+      put("fetchedAtMillis", w.fetchedAtMillis)
       put(
         "insights",
         JSONArray().apply {
@@ -1201,7 +1329,8 @@ class OfflineTripPackManager(private val appContext: Context) {
       tideForecast = jsonToTide(o.optJSONObject("tideForecast") ?: JSONObject()),
       solunarTable = jsonToSolunar(o.optJSONObject("solunarTable") ?: JSONObject()),
       dailyForecasts = dailies,
-      isLive = false,
+      isLive = o.optBoolean("isLive", false),
+      fetchedAtMillis = o.optLong("fetchedAtMillis", 0L).takeIf { it > 0L } ?: System.currentTimeMillis(),
     )
   }
 }

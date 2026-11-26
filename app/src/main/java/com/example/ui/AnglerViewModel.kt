@@ -21,6 +21,7 @@ import com.example.data.local.FishSpeciesEntity
 import com.example.data.local.GpxWaypointParser
 import com.example.data.local.ImportedSonarContourTrack
 import com.example.data.local.OfflineTripPack
+import com.example.data.local.LastGoodSpotCache
 import com.example.data.local.OfflineTripPackManager
 import com.example.data.local.PendingFishScan
 import com.example.data.local.TripPackDownloadProgress
@@ -524,8 +525,10 @@ class AnglerViewModel(
         zoom = 13.0,
         version = _mapFocusTarget.value.version + 1,
       )
-    _weather.value = pack.weather
-    _waterBodyIntelState.value = UiState.Success(pack.intel)
+    applyWeather(pack.weather, pack.latitude, pack.longitude)
+    if (!(LastGoodSpotCache.isOsmQuality(displayedIntel()) && !LastGoodSpotCache.isOsmQuality(pack.intel))) {
+      _waterBodyIntelState.value = UiState.Success(pack.intel)
+    }
     _statusBanner.value =
       "Loaded Offline Trip Pack: ${pack.locationName} (${pack.tilesDownloaded} cached tiles + weather & rules)."
   }
@@ -825,8 +828,10 @@ class AnglerViewModel(
           withContext(Dispatchers.IO) {
             offlineManager.loadLastKnownWeather() to offlineManager.loadLastKnownIntel()
           }
-        cachedWeather?.let { _weather.value = it }
-        cachedIntel?.let { _waterBodyIntelState.value = UiState.Success(it) }
+        cachedWeather?.let { applyWeather(it) }
+        if (LastGoodSpotCache.isOsmQuality(cachedIntel) || LastGoodSpotCache.shouldReplaceDisplayed(displayedIntel(), cachedIntel)) {
+          cachedIntel?.let { _waterBodyIntelState.value = UiState.Success(it) }
+        }
       } else {
         refreshWeatherForChart(_selectedChart.value)
       }
@@ -937,7 +942,7 @@ class AnglerViewModel(
             version = _mapFocusTarget.value.version + 1,
           )
         val liveWeather = repository.fetchLiveWeather(label, lat, lon)
-        _weather.value = liveWeather
+        applyWeather(liveWeather, lat, lon)
         _statusBanner.value = "Loaded nearby waters, species & tackle for $label"
         fetchDynamicWaterBodyIntel(label, lat, lon, liveWeather, forceRefresh = false)
       } else {
@@ -987,7 +992,7 @@ class AnglerViewModel(
             version = _mapFocusTarget.value.version + 1,
           )
         val liveWeather = repository.fetchLiveWeather(geoLabel, coords.first, coords.second)
-        _weather.value = liveWeather
+        applyWeather(liveWeather)
         _isLoadingWeather.value = false
         _statusBanner.value = "Located in $geoLabel — loading local waters, fish & tackle"
         fetchDynamicWaterBodyIntel(geoLabel, coords.first, coords.second, liveWeather, forceRefresh = false)
@@ -1007,7 +1012,7 @@ class AnglerViewModel(
           version = _mapFocusTarget.value.version + 1,
         )
       val liveWeather = repository.fetchLiveWeather(water.name, water.latitude, water.longitude)
-      _weather.value = liveWeather
+      applyWeather(liveWeather)
       _isLoadingWeather.value = false
       _statusBanner.value = "Loaded ${water.name} — species & suggested tackle"
       fetchDynamicWaterBodyIntel(water.name, water.latitude, water.longitude, liveWeather, forceRefresh = false)
@@ -1039,7 +1044,7 @@ class AnglerViewModel(
           version = _mapFocusTarget.value.version + 1,
         )
       val liveWeather = repository.fetchLiveWeather(geoLabel, coords.first, coords.second)
-      _weather.value = liveWeather
+      applyWeather(liveWeather)
       _isLoadingWeather.value = false
       _statusBanner.value =
         if (_isLocationPrivate.value) "Centered on $geoLabel (Privacy Mode Active)"
@@ -1064,7 +1069,7 @@ class AnglerViewModel(
           version = _mapFocusTarget.value.version + 1,
         )
       val liveWeather = repository.fetchLiveWeather(geoLabel, lat, lon)
-      _weather.value = liveWeather
+      applyWeather(liveWeather)
       _statusBanner.value = "Loaded nearby waters, species & tackle for $geoLabel"
       fetchDynamicWaterBodyIntel(geoLabel, lat, lon, liveWeather, forceRefresh = false)
       _isSearchingMap.value = false
@@ -1093,6 +1098,48 @@ class AnglerViewModel(
     )
   }
 
+  private fun displayedIntel(): WaterBodyIntelligence? =
+    (_waterBodyIntelState.value as? UiState.Success)?.data
+
+  private fun applyWeather(incoming: WeatherConditions, lat: Double = incoming.latitude, lon: Double = incoming.longitude) {
+    val disk = offlineManager.loadLastGoodWeather(lat, lon)
+    val chosen = LastGoodSpotCache.pickWeather(_weather.value, incoming, disk)
+    _weather.value = chosen
+    if (chosen.isLive) {
+      offlineManager.saveLastGoodWeather(chosen.latitude, chosen.longitude, chosen)
+    }
+  }
+
+  private fun applyIntelIfBetter(
+    candidate: WaterBodyIntelligence,
+    cacheKey: String,
+    banner: String? = null,
+  ): Boolean {
+    val current = displayedIntel()
+    if (!LastGoodSpotCache.shouldReplaceDisplayed(current, candidate)) {
+      if (LastGoodSpotCache.isOsmQuality(current)) {
+        _statusBanner.value = banner ?: "Couldn't refresh — still showing last good nearby waters."
+      }
+      return false
+    }
+    locationIntelCache[cacheKey] = candidate
+    _waterBodyIntelState.value = UiState.Success(candidate)
+    if (LastGoodSpotCache.isOsmQuality(candidate)) {
+      offlineManager.saveLastGoodOsmIntel(candidate.latitude, candidate.longitude, candidate)
+    }
+    banner?.let { _statusBanner.value = it }
+    return true
+  }
+
+  private fun lastGoodOsmFallback(label: String, lat: Double, lon: Double): WaterBodyIntelligence? {
+    offlineManager.loadLastGoodOsmIntel(lat, lon)?.let { return it }
+    val pack = offlineManager.findBestMatchingPack(label, lat, lon)
+    if (pack != null && LastGoodSpotCache.isOsmQuality(pack.intel)) return pack.intel
+    val last = offlineManager.loadLastKnownIntel()
+    if (LastGoodSpotCache.isOsmQuality(last)) return last
+    return null
+  }
+
   private fun fetchDynamicWaterBodyIntel(
     label: String,
     lat: Double,
@@ -1103,61 +1150,59 @@ class AnglerViewModel(
     val cacheKey = "${label.lowercase().trim()}_${String.format("%.2f,%.2f", lat, lon)}"
     if (!forceRefresh) {
       locationIntelCache[cacheKey]?.let { cached ->
-        _waterBodyIntelState.value = UiState.Success(cached)
-        return
-      }
-    }
-    if (!offlineManager.checkOnlineNow()) {
-      val savedPack = offlineManager.findBestMatchingPack(label, lat, lon)
-      if (savedPack != null) {
-        _weather.value = savedPack.weather
-        _waterBodyIntelState.value = UiState.Success(savedPack.intel)
-        _statusBanner.value = "Offline — loaded saved Trip Pack for ${savedPack.locationName}."
-        return
-      }
-      offlineManager.loadLastKnownIntel()?.let { cachedDisk ->
-        _waterBodyIntelState.value = UiState.Success(cachedDisk)
-        _statusBanner.value = "Offline — showing last cached Spot Intel (${cachedDisk.locationName})."
-        return
+        if (LastGoodSpotCache.shouldReplaceDisplayed(displayedIntel(), cached) || LastGoodSpotCache.isOsmQuality(cached)) {
+          if (LastGoodSpotCache.shouldReplaceDisplayed(displayedIntel(), cached)) {
+            _waterBodyIntelState.value = UiState.Success(cached)
+          }
+          // If the in-memory cache is already OSM, still return; otherwise fall through to disk/network.
+          if (LastGoodSpotCache.isOsmQuality(cached)) return
+        }
       }
     }
     activeIntelJob?.cancel()
     activeIntelJob =
       viewModelScope.launch {
-        _waterBodyIntelState.value = UiState.Loading
+        var online = offlineManager.checkOnlineNow()
+        if (!online) {
+          delay(2_000)
+          online = offlineManager.checkOnlineNow()
+        }
+        if (!online) {
+          if (LastGoodSpotCache.isOsmQuality(displayedIntel())) {
+            _statusBanner.value = "Signal dropped — still showing last good nearby waters."
+            return@launch
+          }
+          lastGoodOsmFallback(label, lat, lon)?.let { cached ->
+            applyIntelIfBetter(cached, cacheKey, "Offline — showing last good nearby waters for this area.")
+            return@launch
+          }
+        }
+        // Keep the last good OSM pins visible while a refresh is in flight.
+        if (!LastGoodSpotCache.isOsmQuality(displayedIntel())) {
+          _waterBodyIntelState.value = UiState.Loading
+        }
         val result =
           guideAiRepository.fetchLocationWaterBodyIntel(label, lat, lon, weather) { partial ->
-            locationIntelCache[cacheKey] = partial
-            _waterBodyIntelState.value = UiState.Success(partial)
+            applyIntelIfBetter(partial, cacheKey)
           }
         result.fold(
           onSuccess = { intel ->
-            locationIntelCache[cacheKey] = intel
-            offlineManager.saveLastKnownSnapshot(intel, weather)
-            _waterBodyIntelState.value = UiState.Success(intel)
-            intel.nearbyWatersLookupNote?.takeIf { it.isNotBlank() }?.let { note ->
-              _statusBanner.value = note
-            }
+            applyIntelIfBetter(intel, cacheKey, intel.nearbyWatersLookupNote?.takeIf { it.isNotBlank() })
           },
           onFailure = { err ->
-            val fallbackPack = offlineManager.findBestMatchingPack(label, lat, lon)
-            if (fallbackPack != null) {
-              _weather.value = fallbackPack.weather
-              _waterBodyIntelState.value = UiState.Success(fallbackPack.intel)
-              _statusBanner.value = "Weak signal — loaded saved Offline Trip Pack for ${fallbackPack.locationName}."
-            } else {
-              val lastIntel = offlineManager.loadLastKnownIntel()
-              if (lastIntel != null && !offlineManager.checkOnlineNow()) {
-                _waterBodyIntelState.value = UiState.Success(lastIntel)
-                _statusBanner.value = "Offline — showing cached intel for ${lastIntel.locationName}."
-              } else {
-                _waterBodyIntelState.value =
-                  UiState.Error(
-                    err.localizedMessage
-                      ?: "Could not load species & stocking intel for $label. Tap Retry or load an Offline Trip Pack."
-                  )
-              }
+            if (LastGoodSpotCache.isOsmQuality(displayedIntel())) {
+              _statusBanner.value = "Couldn't refresh — still showing last good nearby waters."
+              return@fold
             }
+            lastGoodOsmFallback(label, lat, lon)?.let { cached ->
+              applyIntelIfBetter(cached, cacheKey, "Offline — showing last good nearby waters for this area.")
+              return@fold
+            }
+            _waterBodyIntelState.value =
+              UiState.Error(
+                err.localizedMessage
+                  ?: "Could not load species & stocking intel for $label. Tap Retry or load an Offline Trip Pack."
+              )
           },
         )
       }
@@ -1170,7 +1215,7 @@ class AnglerViewModel(
       // Do not overwrite GPS/search weather if the user already left this preset chart
       // while the default-chart request was still in flight.
       if (isUsingPresetChart && _selectedChart.value.id == chart.id) {
-        _weather.value = liveWeather
+        applyWeather(liveWeather, chart.centerLat, chart.centerLon)
         _waterBodyIntelState.value =
           UiState.Success(
             OfflineWaterBodyIntelBuilder.fromPresetChart(chart, liveWeather, _selectedPlanDayIndex.value)
@@ -1186,16 +1231,16 @@ class AnglerViewModel(
       _isLoadingWeather.value = true
       val safeCoords = applyPrivacyCoords(focus.latitude, focus.longitude)
       val liveWeather = repository.fetchLiveWeather(focus.label, safeCoords.first, safeCoords.second)
-      _weather.value = liveWeather
+      applyWeather(liveWeather, safeCoords.first, safeCoords.second)
       _isLoadingWeather.value = false
       if (isUsingPresetChart) {
         _waterBodyIntelState.value =
           UiState.Success(
-            OfflineWaterBodyIntelBuilder.fromPresetChart(_selectedChart.value, liveWeather, _selectedPlanDayIndex.value)
+            OfflineWaterBodyIntelBuilder.fromPresetChart(_selectedChart.value, _weather.value, _selectedPlanDayIndex.value)
           )
       }
       _statusBanner.value =
-        if (liveWeather.isLive) "Updated live weather, tide & solunar for ${focus.label}."
+        if (_weather.value.isLive) "Updated live weather, tide & solunar for ${focus.label}."
         else "Offline — showing cached/astronomical tide & solunar for ${focus.label}."
     }
   }
@@ -1732,7 +1777,7 @@ class AnglerViewModel(
               version = _mapFocusTarget.value.version + 1,
             )
           val liveWeather = repository.fetchLiveWeather(tripName, firstLat, firstLon)
-          _weather.value = liveWeather
+          applyWeather(liveWeather, firstLat, firstLon)
           fetchDynamicWaterBodyIntel(tripName, firstLat, firstLon, liveWeather, forceRefresh = false)
         }
         _statusBanner.value =
