@@ -431,6 +431,10 @@ class AnglerViewModel(
     radiusMiles: Double = 5.0,
     includeMarineCharts: Boolean = true,
   ) {
+    if (offlineManager.packs.value.isNotEmpty() && !canAccessFeature(ProFeature.OFFLINE_TRIP_PACKS)) {
+      openProPaywall(ProFeature.OFFLINE_TRIP_PACKS)
+      return
+    }
     if (!offlineManager.checkOnlineNow()) {
       _actionError.value = "You're currently offline. Connect to Wi-Fi or cell service before downloading a new Trip Pack."
       return

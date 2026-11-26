@@ -294,7 +294,7 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
 
               val hasSmartTackleAccess = billingState.canAccess(ProFeature.SMART_TACKLE_ENGINE)
               val visibleRecs =
-                if (hasSmartTackleAccess) recommendations else recommendations.take(1)
+                if (hasSmartTackleAccess) recommendations else recommendations.take(2)
               Text(
                 text = "Top ${recommendations.size} Bait & Lure Suggestions (How to Fish Today)",
                 style = MaterialTheme.typography.labelLarge,
@@ -303,12 +303,12 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
               visibleRecs.forEachIndexed { idx, rec ->
                 RecommendationRow(rec = rec, rank = idx + 1)
               }
-              if (!hasSmartTackleAccess && recommendations.size > 1) {
+              if (!hasSmartTackleAccess && recommendations.size > 2) {
                 FilledTonalButton(
                   onClick = { viewModel.openProPaywall(ProFeature.SMART_TACKLE_ENGINE) },
                   modifier = Modifier.fillMaxWidth(),
                 ) {
-                  Text("Unlock Picks #2–#${recommendations.size} (AnglerIQ Pro)")
+                  Text("Unlock Picks #3–#${recommendations.size} (AnglerIQ Pro)")
                 }
               }
             }

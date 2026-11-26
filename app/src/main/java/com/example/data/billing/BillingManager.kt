@@ -70,6 +70,10 @@ enum class ProFeature(
     title = "Smart Tackle & Top 5 Lure Engine",
     benefit = "Condition-aware top 5 bait picks, retrieve instructions & tacklebox inventory.",
   ),
+  OFFLINE_TRIP_PACKS(
+    title = "Unlimited Offline Trip Packs",
+    benefit = "Download unlimited lake & river map packs for zero-signal trips (1st pack free).",
+  ),
 }
 
 data class BillingPlanOption(

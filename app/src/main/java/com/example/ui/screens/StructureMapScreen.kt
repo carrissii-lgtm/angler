@@ -1231,9 +1231,7 @@ fun StructureMapScreen(
             modifier =
               Modifier.heightIn(min = 42.dp)
                 .clickable {
-                  viewModel.requireProFeature(ProFeature.HAZARD_RADAR_ALERTS) {
-                    showHazardSheet = true
-                  }
+                  showHazardSheet = true
                 }
                 .testTag("launch_compass_pill"),
           ) {
@@ -1659,9 +1657,7 @@ fun StructureMapScreen(
                 modifier = Modifier.weight(1f).testTag("map_hazard_radar_button"),
                 onClick = {
                   showLayersSheet = false
-                  viewModel.requireProFeature(ProFeature.HAZARD_RADAR_ALERTS) {
-                    showHazardSheet = true
-                  }
+                  showHazardSheet = true
                 },
               )
             }
