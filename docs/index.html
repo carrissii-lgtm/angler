@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AnglerIQ — The Private, Offline-First Fishing App (Anti-Fishbrain)</title>
+  <meta name="description" content="Keep your honey holes private. Offline fishing maps that actually work in Airplane Mode, 2-point distance ruler, AI Fish ID, and hazard radar — for half the price of Fishbrain." />
+  <style>
+    :root {
+      --bg: #07111a;
+      --surface: #0d1b2a;
+      --surface-2: #13263a;
+      --border: #1e3a56;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #f59e0b;
+      --accent-hover: #fbbf24;
+      --teal: #14b8a6;
+      --red: #f43f5e;
+      --green: #10b981;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+    /* Top Bar */
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(7, 17, 26, 0.9);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.15rem;
+      letter-spacing: -0.02em;
+    }
+    .brand-badge {
+      background: linear-gradient(135deg, var(--teal), #0284c7);
+      color: #041019;
+      font-weight: 900;
+      font-size: 0.78rem;
+      padding: 5px 8px;
+      border-radius: 8px;
+    }
+    .nav-cta {
+      background: var(--accent);
+      color: #07111a;
+      font-weight: 700;
+      font-size: 0.85rem;
+      padding: 9px 16px;
+      border-radius: 999px;
+      transition: background 0.15s;
+    }
+    .nav-cta:hover { background: var(--accent-hover); }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 48px;
+      text-align: center;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(20, 184, 166, 0.12);
+      border: 1px solid rgba(20, 184, 166, 0.35);
+      color: #5eead4;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 6px 14px;
+      border-radius: 999px;
+      margin-bottom: 22px;
+    }
+    h1 {
+      font-size: clamp(2rem, 5vw, 3.35rem);
+      font-weight: 900;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      max-width: 820px;
+      margin: 0 auto 18px;
+    }
+    h1 span { color: var(--accent); }
+    .hero p {
+      color: var(--muted);
+      font-size: 1.08rem;
+      max-width: 650px;
+      margin: 0 auto 30px;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #07111a;
+      font-weight: 800;
+      padding: 14px 26px;
+      border-radius: 12px;
+      font-size: 0.98rem;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.12s, background 0.15s;
+    }
+    .btn-primary:hover { background: var(--accent-hover); transform: translateY(-1px); }
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      font-weight: 700;
+      padding: 14px 22px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      font-size: 0.95rem;
+    }
+    .btn-secondary:hover { border-color: var(--teal); }
+
+    /* Pain Cards */
+    .section { padding: 48px 0; }
+    .section-title {
+      text-align: center;
+      font-size: 1.75rem;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+    .section-sub {
+      text-align: center;
+      color: var(--muted);
+      margin-bottom: 32px;
+      font-size: 0.96rem;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+    }
+    .card h3 { font-size: 1.05rem; margin-bottom: 8px; }
+    .card p { color: var(--muted); font-size: 0.9rem; }
+    .tag-bad {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #fda4af;
+      background: rgba(244, 63, 94, 0.14);
+      border: 1px solid rgba(244, 63, 94, 0.3);
+      padding: 3px 9px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+    }
+    .tag-good {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      padding: 3px 9px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+    }
+
+    /* Comparison Table */
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+    }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.92rem; }
+    th, td { padding: 14px 18px; border-bottom: 1px solid var(--border); }
+    th {
+      background: var(--surface-2);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    tr:last-child td { border-bottom: none; }
+    .col-win { color: #6ee7b7; font-weight: 700; }
+    .col-lose { color: var(--muted); }
+
+    /* Tiers */
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    .tier {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .tier.featured {
+      border-color: var(--accent);
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.09), var(--surface));
+    }
+    .tier-price { font-size: 1.9rem; font-weight: 900; color: var(--accent); }
+    .tier ul { list-style: none; color: var(--muted); font-size: 0.86rem; space-y: 6px; }
+    .tier li { margin-bottom: 6px; }
+
+    /* Signup Form */
+    .signup-box {
+      background: linear-gradient(135deg, var(--surface), var(--surface-2));
+      border: 1px solid var(--teal);
+      border-radius: 20px;
+      padding: 36px 26px;
+      max-width: 640px;
+      margin: 0 auto;
+    }
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 600px) { .form-row { grid-template-columns: 1fr; } }
+    input, select {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.95rem;
+      margin-bottom: 12px;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--accent); }
+    .success-msg {
+      display: none;
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 10px;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #a7f3d0;
+      font-size: 0.9rem;
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0;
+      margin-top: 48px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+    footer a { color: #cbd5e1; text-decoration: underline; margin: 0 10px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="container nav">
+      <div class="brand">
+        <span class="brand-badge">ANGLERIQ</span>
+        <span>Private Fishing Maps &amp; Log</span>
+      </div>
+      <a href="#join" class="nav-cta">Join Beta / Founding Angler</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="pill">Anti-Fishbrain • Private Spot Vault • Airplane-Mode Ready</div>
+      <h1>Stop Burning Your Honey Holes.<br /><span>Own Your Fishing Data.</span></h1>
+      <p>
+        Tired of $80/yr paywalls on your own catch log, public feeds that blow up your secret spots, and offline maps that fail on the water?
+        AnglerIQ gives you encrypted private waypoints, working offline map packs, a 2-point distance ruler, and AI Fish ID — for half the price.
+      </p>
+      <div class="hero-actions">
+        <a href="#join" class="btn-primary">Get Beta Access + Lock $39 Lifetime</a>
+        <a href="../web-planner/index.html" class="btn-secondary">Open Desktop Trip Planner</a>
+      </div>
+    </section>
+
+    <!-- Pain Points -->
+    <section class="section">
+      <h2 class="section-title">Built to Fix What Other Fishing Apps Broke</h2>
+      <p class="section-sub">Every feature in AnglerIQ was built directly around real 1-star complaints from legacy fishing apps.</p>
+      <div class="grid-3">
+        <div class="card">
+          <span class="tag-bad">The Fishbrain Problem</span>
+          <h3>Spot-Burning &amp; $80/yr Paywalls</h3>
+          <p>Social fishing apps push your catches into public feeds and lock your own historical catch insights behind $14.99/mo subscriptions.</p>
+          <br />
+          <span class="tag-good">AnglerIQ Fix</span>
+          <p><strong>Zero-Knowledge Private Vault.</strong> Your pins and catch logs stay private by default, and your basic log + 1st offline map pack are free forever.</p>
+        </div>
+        <div class="card">
+          <span class="tag-bad">The Fishidy Problem</span>
+          <h3>Broken Offline Maps &amp; Premium Loops</h3>
+          <p>Anglers report maps failing to download for the water, missing distance rulers &amp; GPS readouts, and "already subscribed" lockouts with no signal.</p>
+          <br />
+          <span class="tag-good">AnglerIQ Fix</span>
+          <p><strong>True Offline Trip Packs + 30-Day Pro Cache.</strong> Download lake/marine tiles, weather, and intel before launch, plus a 2-point distance ruler &amp; 1-tap GPS copy.</p>
+        </div>
+        <div class="card">
+          <span class="tag-bad">The On-Water Problem</span>
+          <h3>Fumbling With Phones in Rough Water</h3>
+          <p>Checking wind, lightning, and lure picks while running a boat or kayak shouldn't mean digging through cluttered social tabs.</p>
+          <br />
+          <span class="tag-good">AnglerIQ Fix</span>
+          <p><strong>Hazard Radar + Hands-Free Voice Guide.</strong> Live squall/lightning alerts, return-to-ramp compass, and voice-guided tackle picks.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Comparison Table -->
+    <section class="section">
+      <h2 class="section-title">How AnglerIQ Compares</h2>
+      <p class="section-sub">Private utility first — not a noisy social network.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th>AnglerIQ</th>
+              <th>Fishbrain</th>
+              <th>Fishidy</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Annual Price</strong></td>
+              <td class="col-win">$34.99/yr (or $89.99 Lifetime)</td>
+              <td class="col-lose">$79.99/yr (No Lifetime)</td>
+              <td class="col-lose">~$10/mo</td>
+            </tr>
+            <tr>
+              <td><strong>Spot Privacy</strong></td>
+              <td class="col-win">Encrypted Private Vault by default</td>
+              <td class="col-lose">Social feed focus</td>
+              <td class="col-lose">Standard account</td>
+            </tr>
+            <tr>
+              <td><strong>Offline Lake / Marine Packs</strong></td>
+              <td class="col-win">1st Pack Free + 30-Day Offline Pro Cache</td>
+              <td class="col-lose">Requires Pro</td>
+              <td class="col-lose">Frequently broken in 2025–2026</td>
+            </tr>
+            <tr>
+              <td><strong>Distance Ruler &amp; 1-Tap GPS</strong></td>
+              <td class="col-win">Built-in 2-Point Ruler (ft/yd/mi)</td>
+              <td class="col-lose">Limited</td>
+              <td class="col-lose">Reported missing / broken</td>
+            </tr>
+            <tr>
+              <td><strong>Squall Radar &amp; Ramp Compass</strong></td>
+              <td class="col-win">Included Free</td>
+              <td class="col-lose">No</td>
+              <td class="col-lose">No</td>
+            </tr>
+            <tr>
+              <td><strong>AI Fish ID &amp; Voice Guide</strong></td>
+              <td class="col-win">Gemini Vision + Hands-Free Voice</td>
+              <td class="col-lose">Fish ID (Pro)</td>
+              <td class="col-lose">No</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Founding Angler Tiers -->
+    <section class="section">
+      <h2 class="section-title">Founding Angler Pre-Launch Tiers</h2>
+      <p class="section-sub">Back the project early to fund nationwide 1-ft inland lake contours &amp; the iOS port.</p>
+      <div class="grid-4">
+        <div class="tier">
+          <strong>Early Bird Annual</strong>
+          <div class="tier-price">$15</div>
+          <ul>
+            <li>✓ 1 Full Year of AnglerIQ Pro</li>
+            <li>✓ 57% off retail ($34.99/yr)</li>
+            <li>✓ Unlimited Offline Trip Packs</li>
+          </ul>
+        </div>
+        <div class="tier featured">
+          <strong>Founding Angler Lifetime</strong>
+          <div class="tier-price">$39</div>
+          <ul>
+            <li>✓ <strong>Lifetime Pro Unlock</strong> (vs. $89.99)</li>
+            <li>✓ Capped at first 500 anglers</li>
+            <li>✓ Founding Badge #001–#500</li>
+          </ul>
+        </div>
+        <div class="tier">
+          <strong>Lake Priority + iOS Beta</strong>
+          <div class="tier-price">$69</div>
+          <ul>
+            <li>✓ Everything in Lifetime</li>
+            <li>✓ Vote on next 1-ft lake contours</li>
+            <li>✓ Priority iOS TestFlight invite</li>
+          </ul>
+        </div>
+        <div class="tier">
+          <strong>Boat / Club 4-Pack</strong>
+          <div class="tier-price">$129</div>
+          <ul>
+            <li>✓ 4× Lifetime Pro Passes</li>
+            <li>✓ Great for kayak &amp; bass clubs</li>
+            <li>✓ Desktop Trip Planner sync</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Waitlist / Closed Beta Signup -->
+    <section class="section" id="join">
+      <div class="signup-box">
+        <h2 style="font-size:1.5rem; margin-bottom:8px;">Join the Android Closed Beta &amp; Founding Angler List</h2>
+        <p style="color:var(--muted); font-size:0.92rem; margin-bottom:20px;">
+          We're onboarding our first wave of Android testers on Google Play (and queuing iPhone anglers for TestFlight). Drop your email to get your invite + lock in the $39 Founding Lifetime rate.
+        </p>
+        <form id="waitlistForm">
+          <input type="email" id="email" placeholder="Your Gmail / Email (required for Play Store beta)" required />
+          <div class="form-row">
+            <select id="platform">
+              <option value="Android">Android (Google Play Beta)</option>
+              <option value="iPhone (iOS)">iPhone (iOS Waitlist)</option>
+              <option value="Both">Both Android &amp; iOS</option>
+            </select>
+            <select id="waterType">
+              <option value="Freshwater Lakes">Freshwater Lakes &amp; Reservoirs</option>
+              <option value="Kayak / Rivers">Kayak / Rivers / Creeks</option>
+              <option value="Saltwater / Inshore">Saltwater / Inshore / Tides</option>
+            </select>
+          </div>
+          <button type="submit" class="btn-primary" style="width:100%;">Request Beta Access &amp; Reserve Founding Rate</button>
+        </form>
+        <div id="successMsg" class="success-msg"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <p>AnglerIQ — Private-First Fishing Maps, Depth &amp; Catch Log</p>
+      <p style="margin-top:8px;">
+        <a href="./privacy-policy.html">Privacy Policy</a>
+        <a href="./delete-account.html">Account Deletion</a>
+        <a href="https://github.com/carrissii-lgtm/angler" target="_blank" rel="noopener">GitHub</a>
+      </p>
+    </div>
+  </footer>
+
+  <script>
+    document.getElementById('waitlistForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = document.getElementById('email').value.trim();
+      var platform = document.getElementById('platform').value;
+      var water = document.getElementById('waterType').value;
+      if (!email) return;
+
+      var subject = encodeURIComponent('AnglerIQ Beta & Founding Angler Request (' + platform + ')');
+      var body = encodeURIComponent(
+        'Email: ' + email + '\nPlatform: ' + platform + '\nPrimary Water: ' + water +
+        '\n\nPlease add me to the Google Play Closed Beta / Founding Angler list!'
+      );
+      var mailtoLink = 'mailto:carrissii@gmail.com?subject=' + subject + '&body=' + body;
+
+      var box = document.getElementById('successMsg');
+      box.style.display = 'block';
+      box.innerHTML =
+        '<strong>You\'re on the list!</strong> Click below to send your Gmail to the beta queue so we can whitelist you in Google Play:<br/><br/>' +
+        '<a href="' + mailtoLink + '" style="display:inline-block;background:#10b981;color:#041019;font-weight:800;padding:10px 16px;border-radius:8px;">Send Beta Request Email</a>';
+    });
+  </script>
+</body>
+</html>
