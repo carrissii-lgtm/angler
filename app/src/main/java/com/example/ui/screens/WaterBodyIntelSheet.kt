@@ -558,7 +558,7 @@ private fun NearbyWatersIntelSection(
     Text(
       text =
         lookupNote
-          ?: "No nearby lakes, rivers, or ponds were found within 30 miles. Tap Refresh to try again.",
+          ?: "No nearby lakes, rivers, or ponds were found in this area. Tap Refresh to try again.",
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
