@@ -136,6 +136,34 @@ object OverpassWaterParser {
       natural == "bay"
   }
 
+  /**
+   * Classify shoreline/boat access from OSM tags only. Returns "public", "private",
+   * or "unknown" — never guesses when the tags are silent.
+   */
+  fun accessKind(tags: Map<String, String>): String {
+    // Only access* tags decide public/private. `boat=no` means no boating, not private land.
+    val access =
+      sequenceOf(tags["access"], tags["access:boat"])
+        .map { it.orEmpty().trim().lowercase(Locale.US) }
+        .firstOrNull { it.isNotEmpty() }
+        .orEmpty()
+    val leisure = tags["leisure"].orEmpty().lowercase(Locale.US)
+    return when {
+      access in setOf("private", "no", "destination", "customers", "military", "permit") -> "private"
+      access in setOf("yes", "public", "permissive", "designated") -> "public"
+      leisure == "fishing" || leisure == "slipway" -> "public"
+      else -> "unknown"
+    }
+  }
+
+  fun accessNote(tags: Map<String, String>, kind: String = accessKind(tags)): String {
+    return when (kind) {
+      "public" -> "Public access (OSM)"
+      "private" -> "Private property — stay waterborne; do not trespass on shore."
+      else -> ""
+    }
+  }
+
   fun haversineMiles(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
     val dLat = Math.toRadians(lat2 - lat1)
     val dLon = Math.toRadians(lon2 - lon1)
@@ -235,7 +263,8 @@ object OverpassWaterParser {
               longitude = lon,
               keySpecies = emptyList(),
               suggestedTackle = "",
-              accessNote = "",
+              accessNote = accessNote(tags),
+              accessKind = accessKind(tags),
             ),
           named = named != null,
           miles = miles,
@@ -422,5 +451,45 @@ class OverpassNearbyWatersClient(
       val cellLon = ((lon / 0.05).roundToInt() * 0.05)
       return String.format(Locale.US, "%.2f,%.2f:%d", cellLat, cellLon, radiusMeters)
     }
+  }
+}
+
+/**
+ * Nearby water pins and the Spot Intel water list are sourced from OpenStreetMap
+ * around the user's real coordinates. Gemini may enrich species/tackle on a
+ * matching OSM name, but its own coordinates are never used as a fallback —
+ * those suggestions often jump to famous coastal bays far from inland GPS.
+ */
+object NearbyWatersMerger {
+  data class Result(
+    val waters: List<NearbyWaterBody>,
+    val source: String,
+    val note: String?,
+  )
+
+  fun merge(
+    osmWaters: List<NearbyWaterBody>,
+    geminiWaters: List<NearbyWaterBody>,
+    osmErrorMessage: String?,
+  ): Result {
+    if (osmWaters.isNotEmpty()) {
+      val geminiByName = geminiWaters.associateBy { it.name.trim().lowercase(Locale.US) }
+      val merged =
+        osmWaters.map { osm ->
+          val hint = geminiByName[osm.name.trim().lowercase(Locale.US)]
+          if (hint == null) osm
+          else
+            osm.copy(
+              keySpecies = osm.keySpecies.ifEmpty { hint.keySpecies },
+              suggestedTackle = osm.suggestedTackle.ifBlank { hint.suggestedTackle },
+              accessNote = osm.accessNote.ifBlank { hint.accessNote },
+            )
+        }
+      return Result(merged, "openstreetmap", null)
+    }
+    val note =
+      osmErrorMessage
+        ?: "No nearby lakes, rivers, or ponds were found around this location. Tap Refresh to try again."
+    return Result(emptyList(), "none", note)
   }
 }

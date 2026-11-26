@@ -174,6 +174,37 @@ class OverpassNearbyWatersTest {
   }
 
   @Test
+  fun accessKind_readsOnlyExplicitOsmTags() {
+    assertEquals("public", OverpassWaterParser.accessKind(tags("access" to "yes")))
+    assertEquals("public", OverpassWaterParser.accessKind(tags("access" to "permissive", "name" to "Park Pond")))
+    assertEquals("public", OverpassWaterParser.accessKind(tags("leisure" to "fishing")))
+    assertEquals("private", OverpassWaterParser.accessKind(tags("access" to "private")))
+    assertEquals("private", OverpassWaterParser.accessKind(tags("access:boat" to "no")))
+    assertEquals("unknown", OverpassWaterParser.accessKind(tags("natural" to "water", "name" to "Buffalo Bayou")))
+    assertEquals("unknown", OverpassWaterParser.accessKind(tags("waterway" to "canal", "boat" to "no", "name" to "Ditch")))
+  }
+
+  @Test
+  fun parse_copiesAccessKindAndNoteOntoWaters() {
+    val json =
+      overpassJson(
+        element("way", 29.76, -95.36, tags("waterway" to "river", "name" to "Buffalo Bayou", "access" to "yes")),
+        element("way", 29.75, -95.40, tags("natural" to "water", "water" to "pond", "name" to "Private Pond", "access" to "private")),
+        element("way", 29.74, -95.41, tags("natural" to "water", "water" to "lake", "name" to "McGovern Lake")),
+      )
+    val waters = OverpassWaterParser.parseElements(json, houstonLat, houstonLon)
+    val buffalo = waters.first { it.name == "Buffalo Bayou" }
+    val pond = waters.first { it.name == "Private Pond" }
+    val lake = waters.first { it.name == "McGovern Lake" }
+    assertEquals("public", buffalo.accessKind)
+    assertTrue(buffalo.accessNote.contains("Public", ignoreCase = true))
+    assertEquals("private", pond.accessKind)
+    assertTrue(pond.accessNote.contains("Private", ignoreCase = true))
+    assertEquals("unknown", lake.accessKind)
+    assertEquals("", lake.accessNote)
+  }
+
+  @Test
   fun buildQuery_usesBboxTimeout15AndCenterTags() {
     val query = OverpassWaterParser.buildQuery(29.73, -95.42)
     assertTrue(query.contains("[timeout:15]"))
@@ -328,5 +359,86 @@ class OverpassNearbyWatersTest {
     assertFalse(first.fromCache)
     assertTrue(second.fromCache)
     assertEquals("Buffalo Bayou", second.waters.single().name)
+  }
+
+  private fun water(
+    name: String,
+    lat: Double,
+    lon: Double,
+    species: List<String> = emptyList(),
+    tackle: String = "",
+    access: String = "",
+  ) =
+    NearbyWaterBody(
+      name = name,
+      waterCategory = "Bayou",
+      distanceLabel = "1.0 mi",
+      latitude = lat,
+      longitude = lon,
+      keySpecies = species,
+      suggestedTackle = tackle,
+      accessNote = access,
+    )
+
+  @Test
+  fun merge_keepsOsmWatersAndIgnoresGeminiCoordinates() {
+    val osm = listOf(water("Buffalo Bayou", 29.76, -95.36))
+    val gemini =
+      listOf(
+        water("Buffalo Bayou", 29.10, -94.90, species = listOf("Redfish"), tackle = "Soft plastic"),
+        water("Galveston Bay", 29.30, -94.80, species = listOf("Speckled Trout")),
+        water("West Bay", 29.25, -94.95),
+        water("East Bay", 29.50, -94.70),
+      )
+    val merged = NearbyWatersMerger.merge(osm, gemini, osmErrorMessage = null)
+    assertEquals("openstreetmap", merged.source)
+    assertEquals(listOf("Buffalo Bayou"), merged.waters.map { it.name })
+    assertEquals(29.76, merged.waters.single().latitude, 0.0001)
+    assertEquals(-95.36, merged.waters.single().longitude, 0.0001)
+    assertEquals(listOf("Redfish"), merged.waters.single().keySpecies)
+    assertEquals("Soft plastic", merged.waters.single().suggestedTackle)
+    assertTrue(merged.note == null)
+  }
+
+  @Test
+  fun merge_doesNotUseGeminiCoastalFallbackWhenOsmIsEmpty() {
+    val gemini =
+      listOf(
+        water("Galveston Bay", 29.30, -94.80),
+        water("West Bay", 29.25, -94.95),
+        water("Trinity Bay", 29.70, -94.75),
+        water("East Bay", 29.50, -94.70),
+      )
+    val merged = NearbyWatersMerger.merge(emptyList(), gemini, osmErrorMessage = "Overpass timed out")
+    assertEquals("none", merged.source)
+    assertTrue(merged.waters.isEmpty())
+    assertTrue(merged.note!!.contains("Overpass timed out"))
+  }
+
+  @Test
+  fun liveWeatherCache_hitsWithin15MinutesAndExpiresAfter() {
+    LiveWeatherCache.clear()
+    val weather = SolunarCalculator.offlineFallback("Houston, Texas", 29.74, -95.42).copy(isLive = true, airTempF = 58.0)
+    val t0 = 1_000_000L
+    assertTrue(LiveWeatherCache.get(29.74, -95.42, t0) == null)
+    LiveWeatherCache.put(29.74, -95.42, weather, t0)
+    val hit = LiveWeatherCache.get(29.73, -95.41, t0 + 14 * 60 * 1000L)
+    assertNotNull(hit)
+    assertEquals(58.0, hit!!.airTempF, 0.01)
+    // Different privacy cell should miss.
+    assertTrue(LiveWeatherCache.get(30.20, -95.42, t0 + 1_000L) == null)
+    assertTrue(LiveWeatherCache.get(29.74, -95.42, t0 + LiveWeatherCache.TTL_MS) == null)
+    LiveWeatherCache.clear()
+  }
+
+  @Test
+  fun mapHeaderWeatherLine_includesObservationTimeWhenLive() {
+    val live =
+      SolunarCalculator.offlineFallback("Houston, Texas", 29.74, -95.42)
+        .copy(isLive = true, airTempF = 58.0, windSpeedMph = 11.0, windDirection = "NW", fetchedAtMillis = 1_000L)
+    val line = live.mapHeaderWeatherLine()
+    assertTrue(line.startsWith("58°F • 11 mph NW • as of "))
+    val offline = live.copy(isLive = false)
+    assertEquals("58°F • 11 mph NW • Offline", offline.mapHeaderWeatherLine())
   }
 }

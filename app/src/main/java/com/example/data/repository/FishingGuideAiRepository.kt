@@ -15,6 +15,7 @@ import com.example.data.remote.LocationRegulationSummary
 import com.example.data.remote.LocationStockingReport
 import com.example.data.remote.LocationWaterConditions
 import com.example.data.remote.NearbyWaterBody
+import com.example.data.remote.NearbyWatersMerger
 import com.example.data.remote.OpenMeteoClient
 import com.example.data.remote.OverpassLookupResult
 import com.example.data.remote.OverpassNearbyWatersClient
@@ -672,36 +673,8 @@ class FishingGuideAiRepository {
     osmLookup: OverpassLookupResult,
     geminiWaters: List<NearbyWaterBody>,
   ): MergedNearbyWaters {
-    if (osmLookup.waters.isNotEmpty()) {
-      // Prefer OSM names/locations; copy species/tackle from a Gemini row with the same name when present.
-      val geminiByName =
-        geminiWaters.associateBy { it.name.trim().lowercase(Locale.US) }
-      val merged =
-        osmLookup.waters.map { osm ->
-          val hint = geminiByName[osm.name.trim().lowercase(Locale.US)]
-          if (hint == null) osm
-          else
-            osm.copy(
-              keySpecies = osm.keySpecies.ifEmpty { hint.keySpecies },
-              suggestedTackle = osm.suggestedTackle.ifBlank { hint.suggestedTackle },
-              accessNote = osm.accessNote.ifBlank { hint.accessNote },
-            )
-        }
-      return MergedNearbyWaters(merged, "openstreetmap", null)
-    }
-    if (geminiWaters.isNotEmpty()) {
-      return MergedNearbyWaters(
-        waters = geminiWaters,
-        source = "gemini-fallback",
-        note =
-          osmLookup.errorMessage
-            ?: "Couldn't load the OpenStreetMap water directory; showing AI suggestions instead.",
-      )
-    }
-    val note =
-      osmLookup.errorMessage
-        ?: "No nearby lakes, rivers, or ponds were found within 30 miles. Tap Refresh to try again."
-    return MergedNearbyWaters(emptyList(), "none", note)
+    val merged = NearbyWatersMerger.merge(osmLookup.waters, geminiWaters, osmLookup.errorMessage)
+    return MergedNearbyWaters(merged.waters, merged.source, merged.note)
   }
 
   private fun partialIntelFromOverpass(

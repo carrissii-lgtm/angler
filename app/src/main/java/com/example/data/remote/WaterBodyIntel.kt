@@ -11,6 +11,8 @@ data class NearbyWaterBody(
   val keySpecies: List<String>,
   val suggestedTackle: String,
   val accessNote: String,
+  /** "public", "private", or "unknown" — from OSM access tags when available. */
+  val accessKind: String = "unknown",
 )
 
 data class LocationFishSpecies(
