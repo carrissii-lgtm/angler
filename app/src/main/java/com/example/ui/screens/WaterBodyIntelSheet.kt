@@ -408,6 +408,7 @@ fun WaterBodyIntelSheet(
                   onSelectNearbyWater(water)
                   selectedTab = IntelTab.SPECIES
                 },
+                lookupNote = intel.nearbyWatersLookupNote,
               )
             }
 
@@ -551,10 +552,13 @@ private fun SpeciesIntelSection(
 private fun NearbyWatersIntelSection(
   waters: List<NearbyWaterBody>,
   onSelectWater: (NearbyWaterBody) -> Unit,
+  lookupNote: String? = null,
 ) {
   if (waters.isEmpty()) {
     Text(
-      text = "No nearby lakes, rivers, or bayous loaded yet. Tap Refresh or search your city above.",
+      text =
+        lookupNote
+          ?: "No nearby lakes, rivers, or ponds were found within 30 miles. Tap Refresh to try again.",
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

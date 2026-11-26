@@ -253,6 +253,7 @@ private fun AnglerMainScaffold(
       androidx.lifecycle.LifecycleEventObserver { _, event ->
         if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
           viewModel.refreshBillingOnResume()
+          viewModel.retryAutoDetectIfNeeded(context)
         }
       }
     lifecycleOwner.lifecycle.addObserver(observer)

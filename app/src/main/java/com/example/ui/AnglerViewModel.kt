@@ -58,6 +58,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -723,6 +724,8 @@ class AnglerViewModel(
 
   private var isUsingPresetChart: Boolean = true
   private var hasAutoDetectedLocation: Boolean = false
+  private var autoDetectJob: Job? = null
+
   private var activeIntelJob: Job? = null
   private val locationIntelCache = mutableMapOf<String, WaterBodyIntelligence>()
 
@@ -943,32 +946,51 @@ class AnglerViewModel(
     }
   }
 
+  fun retryAutoDetectIfNeeded(context: Context) {
+    if (hasAutoDetectedLocation) return
+    autoDetectUserLocationOnLaunch(context)
+  }
+
   fun autoDetectUserLocationOnLaunch(context: Context) {
     if (hasAutoDetectedLocation) return
-    hasAutoDetectedLocation = true
-    viewModelScope.launch {
-      val rawCoords = repository.resolveFreshLocation(context) ?: return@launch
-      val coords = applyPrivacyCoords(rawCoords.first, rawCoords.second)
-      isUsingPresetChart = false
-      _isLoadingWeather.value = true
-      val geoLabel =
-        guideAiRepository.reverseGeocodeLabel(context, coords.first, coords.second)
-          ?: if (_isLocationPrivate.value) "Private Local Area"
-          else "Current Location (${String.format("%.2f, %.2f", coords.first, coords.second)})"
-      _mapFocusTarget.value =
-        MapFocusTarget(
-          label = geoLabel,
-          latitude = coords.first,
-          longitude = coords.second,
-          zoom = 11.5,
-          version = _mapFocusTarget.value.version + 1,
-        )
-      val liveWeather = repository.fetchLiveWeather(geoLabel, coords.first, coords.second)
-      _weather.value = liveWeather
-      _isLoadingWeather.value = false
-      _statusBanner.value = "Located in $geoLabel — loading local waters, fish & tackle"
-      fetchDynamicWaterBodyIntel(geoLabel, coords.first, coords.second, liveWeather, forceRefresh = false)
-    }
+    if (autoDetectJob?.isActive == true) return
+    // Do not set hasAutoDetectedLocation until a fix is actually obtained,
+    // so a later permission grant or GPS fix can retry.
+    autoDetectJob =
+      viewModelScope.launch {
+        var rawCoords: Pair<Double, Double>? = null
+        for (attempt in 0 until 3) {
+          rawCoords = repository.resolveFreshLocation(context)
+          if (rawCoords != null) break
+          if (attempt < 2) delay(2_000)
+        }
+        val resolved = rawCoords
+        if (resolved == null) {
+          // Leave the flag false so ON_RESUME / a later permission grant can try again.
+          return@launch
+        }
+        hasAutoDetectedLocation = true
+        val coords = applyPrivacyCoords(resolved.first, resolved.second)
+        isUsingPresetChart = false
+        _isLoadingWeather.value = true
+        val geoLabel =
+          guideAiRepository.reverseGeocodeLabel(context, coords.first, coords.second)
+            ?: if (_isLocationPrivate.value) "Private Local Area"
+            else "Current Location (${String.format("%.2f, %.2f", coords.first, coords.second)})"
+        _mapFocusTarget.value =
+          MapFocusTarget(
+            label = geoLabel,
+            latitude = coords.first,
+            longitude = coords.second,
+            zoom = 11.5,
+            version = _mapFocusTarget.value.version + 1,
+          )
+        val liveWeather = repository.fetchLiveWeather(geoLabel, coords.first, coords.second)
+        _weather.value = liveWeather
+        _isLoadingWeather.value = false
+        _statusBanner.value = "Located in $geoLabel — loading local waters, fish & tackle"
+        fetchDynamicWaterBodyIntel(geoLabel, coords.first, coords.second, liveWeather, forceRefresh = false)
+      }
   }
 
   fun focusNearbyWater(water: NearbyWaterBody) {
@@ -1108,6 +1130,9 @@ class AnglerViewModel(
             locationIntelCache[cacheKey] = intel
             offlineManager.saveLastKnownSnapshot(intel, weather)
             _waterBodyIntelState.value = UiState.Success(intel)
+            intel.nearbyWatersLookupNote?.takeIf { it.isNotBlank() }?.let { note ->
+              _statusBanner.value = note
+            }
           },
           onFailure = { err ->
             val fallbackPack = offlineManager.findBestMatchingPack(label, lat, lon)
