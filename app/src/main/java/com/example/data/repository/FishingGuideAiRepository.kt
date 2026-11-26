@@ -16,6 +16,8 @@ import com.example.data.remote.LocationStockingReport
 import com.example.data.remote.LocationWaterConditions
 import com.example.data.remote.NearbyWaterBody
 import com.example.data.remote.OpenMeteoClient
+import com.example.data.remote.OverpassLookupResult
+import com.example.data.remote.OverpassNearbyWatersClient
 import com.example.data.remote.SolunarCalculator
 import com.example.data.remote.SpeciesRegulationRule
 import com.example.data.remote.TackleItem
@@ -377,6 +379,20 @@ class FishingGuideAiRepository {
     lon: Double,
     weather: WeatherConditions,
   ): Result<WaterBodyIntelligence> {
+    val osmLookup =
+      try {
+        OverpassNearbyWatersClient.shared.fetchNearbyWaters(lat, lon)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.e(TAG, "Overpass nearby-water lookup failed for $locationLabel", e)
+        recordNonFatalError(TAG, e, "Overpass nearby-water lookup failed")
+        OverpassLookupResult(
+          waters = emptyList(),
+          errorMessage = "Couldn't load nearby lakes and ponds from OpenStreetMap. ${e.message ?: "Please try again."}",
+        )
+      }
+
     return try {
       val dateStr = SimpleDateFormat("MMMM d, yyyy", Locale.US).format(Date())
       val prompt = buildString {
@@ -409,7 +425,21 @@ class FishingGuideAiRepository {
 
       val jsonText =
         response.text?.takeIf { it.isNotBlank() }
-          ?: return Result.failure(IllegalStateException("Fisheries intelligence returned an empty response."))
+      if (jsonText == null) {
+        if (osmLookup.waters.isNotEmpty()) {
+          return Result.success(
+            partialIntelFromOverpass(
+              locationLabel,
+              lat,
+              lon,
+              weather,
+              osmLookup,
+              "Couldn't load species and tackle intel. Nearby waters are from OpenStreetMap.",
+            )
+          )
+        }
+        return Result.failure(IllegalStateException("Fisheries intelligence returned an empty response."))
+      }
 
       val json = JSONObject(jsonText)
       val resolvedName = json.optString("locationName", locationLabel).ifBlank { locationLabel }
@@ -565,6 +595,7 @@ class FishingGuideAiRepository {
           null
         }
 
+      val merged = mergeNearbyWaters(osmLookup, nearbyWatersList)
       Result.success(
         WaterBodyIntelligence(
           locationName = resolvedName,
@@ -575,26 +606,125 @@ class FishingGuideAiRepository {
           hereSummary = hereSummary,
           overview = overview,
           marineChartNote = marineChartNote,
-          nearbyWaters = nearbyWatersList,
+          nearbyWaters = merged.waters,
           species = speciesList,
           waterConditions = waterConditions,
           regulations = parsedRegulations,
           stockingStatusSummary = stockingSummary,
           stockingReports = stockingReports,
           isPresetOffline = false,
+          nearbyWatersSource = merged.source,
+          nearbyWatersLookupNote = merged.note,
         )
       )
     } catch (e: TimeoutCancellationException) {
       Log.e(TAG, "WaterBody intel timed out for $locationLabel", e)
       recordNonFatalError(TAG, e, "WaterBody intel timed out")
-      Result.failure(IllegalStateException("Location intel timed out after 60 seconds. Tap Retry."))
+      if (osmLookup.waters.isNotEmpty()) {
+        Result.success(partialIntelFromOverpass(locationLabel, lat, lon, weather, osmLookup, "Species and tackle intel timed out. Nearby waters are from OpenStreetMap."))
+      } else {
+        Result.failure(IllegalStateException("Location intel timed out after 60 seconds. Tap Retry."))
+      }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
       Log.e(TAG, "WaterBody intel failed for $locationLabel", e)
       recordNonFatalError(TAG, e, "WaterBody intel failed")
-      Result.failure(e)
+      if (osmLookup.waters.isNotEmpty()) {
+        Result.success(
+          partialIntelFromOverpass(
+            locationLabel,
+            lat,
+            lon,
+            weather,
+            osmLookup,
+            "Couldn't load species and tackle intel. Nearby waters are from OpenStreetMap.",
+          )
+        )
+      } else {
+        Result.failure(e)
+      }
     }
+  }
+
+  private data class MergedNearbyWaters(
+    val waters: List<NearbyWaterBody>,
+    val source: String,
+    val note: String?,
+  )
+
+  private fun mergeNearbyWaters(
+    osmLookup: OverpassLookupResult,
+    geminiWaters: List<NearbyWaterBody>,
+  ): MergedNearbyWaters {
+    if (osmLookup.waters.isNotEmpty()) {
+      // Prefer OSM names/locations; copy species/tackle from a Gemini row with the same name when present.
+      val geminiByName =
+        geminiWaters.associateBy { it.name.trim().lowercase(Locale.US) }
+      val merged =
+        osmLookup.waters.map { osm ->
+          val hint = geminiByName[osm.name.trim().lowercase(Locale.US)]
+          if (hint == null) osm
+          else
+            osm.copy(
+              keySpecies = osm.keySpecies.ifEmpty { hint.keySpecies },
+              suggestedTackle = osm.suggestedTackle.ifBlank { hint.suggestedTackle },
+              accessNote = osm.accessNote.ifBlank { hint.accessNote },
+            )
+        }
+      return MergedNearbyWaters(merged, "openstreetmap", null)
+    }
+    if (geminiWaters.isNotEmpty()) {
+      return MergedNearbyWaters(
+        waters = geminiWaters,
+        source = "gemini-fallback",
+        note =
+          osmLookup.errorMessage
+            ?: "Couldn't load the OpenStreetMap water directory; showing AI suggestions instead.",
+      )
+    }
+    val note =
+      osmLookup.errorMessage
+        ?: "No nearby lakes, rivers, or ponds were found within 30 miles. Tap Refresh to try again."
+    return MergedNearbyWaters(emptyList(), "none", note)
+  }
+
+  private fun partialIntelFromOverpass(
+    locationLabel: String,
+    lat: Double,
+    lon: Double,
+    weather: WeatherConditions,
+    osmLookup: OverpassLookupResult,
+    note: String,
+  ): WaterBodyIntelligence {
+    return WaterBodyIntelligence(
+      locationName = locationLabel,
+      regionLabel = "Local waters",
+      latitude = lat,
+      longitude = lon,
+      waterType = "Mixed",
+      hereSummary = "Nearby lakes, rivers, and ponds around $locationLabel are listed from OpenStreetMap.",
+      overview = note,
+      nearbyWaters = osmLookup.waters,
+      species = emptyList(),
+      waterConditions =
+        LocationWaterConditions(
+          waterType = "Mixed",
+          waterTempF = weather.estimatedWaterTempF,
+          clarity = "See local conditions",
+          surfaceAndWave =
+            "${weather.waveHeightFt} ft chop • ${weather.windSpeedMph.roundToInt()} mph ${weather.windDirection}",
+          flowOrTideSummary = "${weather.tideForecast.stage} (${weather.tideForecast.heightFt} ft)",
+          pressureAndFront = "${weather.pressureInHg} inHg (${weather.pressureTrend}) • ${weather.frontPhase}",
+          bottomAndCover = "Check the water you select for cover and depth.",
+          depthProfile = "Varies by water body",
+        ),
+      stockingStatusSummary = note,
+      stockingReports = emptyList(),
+      isPresetOffline = false,
+      nearbyWatersSource = "openstreetmap",
+      nearbyWatersLookupNote = note,
+    )
   }
 
   suspend fun askGuide(
