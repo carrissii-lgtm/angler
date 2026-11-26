@@ -381,55 +381,28 @@ fun RealWorldMapView(
         }
       }
 
+      // Public/private access is drawn from OSM tags on nearby-water pins (PUB/PVT),
+      // not from hardcoded offsets around the map focus. A short dashed tick marks
+      // tagged waters when the Public/Private layer is on.
       if (showPropertyBoundaries) {
-        // Public Access Shoreline Corridor (Emerald dashed) vs Private Property Shoreline (Crimson dashed)
-        val publicShoreLine =
-          Polyline(mv).apply {
-            setPoints(
-              listOf(
-                GeoPoint(focusTarget.latitude + 0.009, focusTarget.longitude - 0.011),
-                GeoPoint(focusTarget.latitude + 0.006, focusTarget.longitude - 0.003),
-                GeoPoint(focusTarget.latitude + 0.008, focusTarget.longitude + 0.004),
+        pins.filter { it.badgeText == "PUB" || it.badgeText == "PVT" }.forEach { pin ->
+          val isPublic = pin.badgeText == "PUB"
+          val tick =
+            Polyline(mv).apply {
+              setPoints(
+                listOf(
+                  GeoPoint(pin.latitude, pin.longitude - 0.0025),
+                  GeoPoint(pin.latitude, pin.longitude + 0.0025),
+                )
               )
-            )
-            outlinePaint.color = AndroidColor.argb(230, 0, 200, 83)
-            outlinePaint.strokeWidth = 7f
-            outlinePaint.pathEffect = DashPathEffect(floatArrayOf(24f, 12f), 0f)
-          }
-        val privatePropertyLine =
-          Polyline(mv).apply {
-            setPoints(
-              listOf(
-                GeoPoint(focusTarget.latitude - 0.008, focusTarget.longitude - 0.010),
-                GeoPoint(focusTarget.latitude - 0.009, focusTarget.longitude + 0.002),
-                GeoPoint(focusTarget.latitude - 0.005, focusTarget.longitude + 0.011),
-              )
-            )
-            outlinePaint.color = AndroidColor.argb(225, 229, 57, 53)
-            outlinePaint.strokeWidth = 7f
-            outlinePaint.pathEffect = DashPathEffect(floatArrayOf(14f, 10f), 0f)
-          }
-        mv.overlays.add(publicShoreLine)
-        mv.overlays.add(privatePropertyLine)
-
-        val publicBadge =
-          Marker(mv).apply {
-            position = GeoPoint(focusTarget.latitude + 0.006, focusTarget.longitude - 0.003)
-            title = "Public Shoreline & Access Corridor"
-            snippet = "Open public bank & boat access — verify local park hours."
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            icon = createBadgedPinDrawable(mv, AndroidColor.rgb(0, 150, 70), "PUB", 44)
-          }
-        val privateBadge =
-          Marker(mv).apply {
-            position = GeoPoint(focusTarget.latitude - 0.009, focusTarget.longitude + 0.002)
-            title = "Private Property Shoreline Boundary"
-            snippet = "Private parcels along bank — stay waterborne / do not trespass on shore."
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            icon = createBadgedPinDrawable(mv, AndroidColor.rgb(198, 40, 40), "PVT", 44)
-          }
-        mv.overlays.add(publicBadge)
-        mv.overlays.add(privateBadge)
+              outlinePaint.color =
+                if (isPublic) AndroidColor.argb(230, 0, 200, 83)
+                else AndroidColor.argb(225, 229, 57, 53)
+              outlinePaint.strokeWidth = 7f
+              outlinePaint.pathEffect = DashPathEffect(floatArrayOf(16f, 10f), 0f)
+            }
+          mv.overlays.add(tick)
+        }
       }
 
       if (customContourTracks.isNotEmpty()) {

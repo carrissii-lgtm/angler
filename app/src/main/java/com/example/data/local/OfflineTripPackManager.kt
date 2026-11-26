@@ -690,6 +690,7 @@ class OfflineTripPackManager(private val appContext: Context) {
                 put("keySpecies", JSONArray(w.keySpecies))
                 put("suggestedTackle", w.suggestedTackle)
                 put("accessNote", w.accessNote)
+                put("accessKind", w.accessKind)
               }
             )
           }
@@ -805,6 +806,7 @@ class OfflineTripPackManager(private val appContext: Context) {
                 keySpecies = spList,
                 suggestedTackle = w.optString("suggestedTackle"),
                 accessNote = w.optString("accessNote"),
+                accessKind = w.optString("accessKind", "unknown").ifBlank { "unknown" },
               )
             )
           }

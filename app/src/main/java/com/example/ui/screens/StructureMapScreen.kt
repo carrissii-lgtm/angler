@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.BuildConfig
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -128,6 +130,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.billing.ProFeature
 import com.example.data.local.ImportedSonarContourTrack
 import com.example.data.remote.BoatRampAccess
+import com.example.data.remote.mapHeaderWeatherLine
 import com.example.data.remote.BuiltInStructure
 import com.example.data.remote.CatchRecord
 import com.example.data.remote.CommunityCatchPost
@@ -291,21 +294,44 @@ fun StructureMapScreen(
       showQuietWater,
       showMyCatches,
       showCommunity,
+      showPropertyBoundaries,
     ) {
       buildList {
         val dynamicIntel = (waterBodyIntelState as? UiState.Success)?.data
         if (dynamicIntel != null && !dynamicIntel.isPresetOffline && dynamicIntel.nearbyWaters.isNotEmpty()) {
           dynamicIntel.nearbyWaters.forEachIndexed { idx, water ->
+            val kind = water.accessKind.lowercase()
+            val showAccess = showPropertyBoundaries && kind in setOf("public", "private")
+            val badgeText =
+              when {
+                showAccess && kind == "public" -> "PUB"
+                showAccess && kind == "private" -> "PVT"
+                else -> "W"
+              }
+            val pinColor =
+              when (badgeText) {
+                "PUB" -> AndroidColor.rgb(0, 150, 70)
+                "PVT" -> AndroidColor.rgb(198, 40, 40)
+                else -> AndroidColor.rgb(0, 121, 107)
+              }
+            val accessBit = water.accessNote.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
             val speciesPreview = water.keySpecies.take(3).joinToString(", ")
+            val snippet =
+              buildString {
+                append(water.waterCategory)
+                if (water.distanceLabel.isNotBlank()) append(" • ${water.distanceLabel}")
+                append(accessBit)
+                if (speciesPreview.isNotBlank()) append(" • $speciesPreview")
+              }
             add(
               RealMapPin(
                 id = "nearby_${idx}_${water.name}",
                 title = water.name,
-                snippet = "${water.waterCategory} • $speciesPreview • ${water.suggestedTackle}",
+                snippet = snippet,
                 latitude = water.latitude,
                 longitude = water.longitude,
-                colorArgb = AndroidColor.rgb(0, 121, 107),
-                badgeText = "W",
+                colorArgb = pinColor,
+                badgeText = badgeText,
                 onClick = {
                   viewModel.focusNearbyWater(water)
                   showWaterBodyIntel = true
@@ -710,7 +736,7 @@ fun StructureMapScreen(
                     "${activeDayPlan.shortDayLabel} ${activeDayPlan.highTempF.roundToInt()}° • Bite ${activeDayPlan.biteScore} • Tide & Solunar"
                   } else {
                     val privacyTag = if (isLocationPrivate) " • Zero-Leak" else ""
-                    "${weather.airTempF.roundToInt()}°F • ${weather.windSpeedMph.roundToInt()} mph ${weather.windDirection} • ${weather.tideForecast.stage.substringBefore(" ")}$privacyTag"
+                    "${weather.mapHeaderWeatherLine()}$privacyTag"
                   },
                 style = MaterialTheme.typography.labelSmall,
                 color =
@@ -1190,8 +1216,9 @@ fun StructureMapScreen(
             is UiState.Loading -> "Spot Intel…"
             is UiState.Error -> "Spot Intel"
             is UiState.Success -> {
-              val spCount = st.data.species.size
-              "Spot Intel • $spCount Sp"
+              val waterCount = st.data.nearbyWaters.size
+              if (waterCount == 0) "Spot Intel"
+              else "Spot Intel • $waterCount ${if (waterCount == 1) "water" else "waters"}"
             }
           }
         Surface(
@@ -2176,6 +2203,12 @@ fun StructureMapScreen(
               LegendDot(Color(0xFF7E57C2), "Community")
             }
           }
+          Text(
+            text = "AnglerIQ v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("map_build_version_label"),
+          )
           Spacer(Modifier.height(16.dp))
         }
       }
