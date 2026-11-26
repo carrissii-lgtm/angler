@@ -4,41 +4,251 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AnglerIQ — Privacy Policy</title>
+  <meta name="description" content="Privacy Policy for the AnglerIQ Android app (com.angleriq.app), published by Nicholas Bozzi." />
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; line-height: 1.6; color: #0f172a; }
-    h1, h2 { color: #0f172a; }
-    code { background: #f1f5f9; padding: 2px 6px; border-radius: 4px; }
+    :root {
+      --bg: #07111a;
+      --surface: #0d1b2a;
+      --surface-2: #13263a;
+      --border: #1e3a56;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #f59e0b;
+      --accent-hover: #fbbf24;
+      --teal: #14b8a6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: #5eead4; }
+    a:hover { color: var(--accent-hover); }
+    .container { max-width: 800px; margin: 0 auto; padding: 0 20px; }
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(7, 17, 26, 0.9);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+      color: inherit;
+      text-decoration: none;
+    }
+    .brand-badge {
+      background: linear-gradient(135deg, var(--teal), #0284c7);
+      color: #041019;
+      font-weight: 900;
+      font-size: 0.78rem;
+      padding: 5px 8px;
+      border-radius: 8px;
+    }
+    .nav-link {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .nav-link:hover { color: var(--text); }
+    main { padding: 40px 0 24px; }
+    .eyebrow {
+      color: #5eead4;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 10px;
+    }
+    h1 {
+      font-size: clamp(1.8rem, 4vw, 2.4rem);
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      margin-bottom: 12px;
+    }
+    .meta { color: var(--muted); font-size: 0.95rem; margin-bottom: 28px; }
+    h2 {
+      font-size: 1.2rem;
+      font-weight: 800;
+      margin: 32px 0 10px;
+    }
+    p, li { font-size: 0.98rem; color: #e2e8f0; }
+    p { margin-bottom: 12px; }
+    ul { padding-left: 1.2em; margin-bottom: 14px; }
+    li { margin-bottom: 8px; }
+    strong { color: var(--text); }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.86em;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 6px;
+    }
+    .note {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin: 18px 0 24px;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0;
+      margin-top: 36px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+    footer a { color: #cbd5e1; text-decoration: underline; margin: 0 10px; }
   </style>
 </head>
 <body>
-  <h1>AnglerIQ Privacy Policy</h1>
-  <p><strong>Effective Date:</strong> November 26, 2026</p>
-  <p>AnglerIQ ("we", "our", or "us") respects your privacy. This Privacy Policy explains how the AnglerIQ Android application (<code>com.angleriq.app</code>) collects, uses, and protects your information.</p>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="./index.html">
+        <span class="brand-badge">ANGLERIQ</span>
+        <span>Privacy Policy</span>
+      </a>
+      <a class="nav-link" href="./delete-account.html">Account Deletion</a>
+    </div>
+  </header>
 
-  <h2>1. Information We Collect</h2>
-  <ul>
-    <li><strong>Account Information:</strong> When you sign in with Google / Firebase Authentication, we store your user ID, display name, and email address to sync your trips, waypoints, tackle, and optional community posts.</li>
-    <li><strong>Location Data:</strong> Precise and approximate GPS coordinates are used on-device for live map positioning, storm perimeter banners, weather/tide lookups, and optional catch-log coordinates. When you enable <em>Private Spot Vault</em>, catch coordinates remain private and are not shared publicly. Community posts automatically blur coordinates.</li>
-    <li><strong>Photos &amp; Audio:</strong> Camera/gallery photos you select for Catch Logging or Fish Vision AI are processed to identify species and attach to your log. Microphone audio (when you use the hands-free Voice Guide) is used solely for speech recognition.</li>
-    <li><strong>Bluetooth / Sonar Hardware:</strong> Bluetooth permissions are used only to connect to compatible marine/sonar devices when you initiate a pairing.</li>
-    <li><strong>Diagnostics &amp; Purchases:</strong> Firebase Crashlytics collects crash logs and device diagnostics (excluding personal emails). Google Play Billing handles subscription and in-app purchase transactions; we do not store your payment card details.</li>
-  </ul>
+  <main class="container">
+    <p class="eyebrow">AnglerIQ Android app</p>
+    <h1>Privacy Policy</h1>
+    <p class="meta">
+      Effective date: November 26, 2026<br />
+      App: AnglerIQ (<code>com.angleriq.app</code>)<br />
+      Developer: Nicholas Bozzi &lt;<a href="mailto:carrissii@gmail.com">carrissii@gmail.com</a>&gt;
+    </p>
+    <p>
+      This policy describes how the AnglerIQ Android app collects, uses, stores, and shares information.
+      It is meant to explain what the current app actually does. It is not legal advice.
+    </p>
+    <div class="note">
+      You can use most of AnglerIQ without creating an account. Catch logs, waypoints, tackle, and trip notes stay on your device until you choose to sign in with Google. Signing in turns on cloud sync and the optional community feed.
+    </div>
 
-  <h2>2. Third-Party Services</h2>
-  <p>To deliver core features, AnglerIQ sends limited requests to:</p>
-  <ul>
-    <li><strong>Firebase AI (Google Gemini):</strong> Photos and fishing-guide questions you submit to AI features are processed by Google's Gemini models via Firebase AI Logic.</li>
-    <li><strong>Weather &amp; Marine Services:</strong> Location coordinates (latitude/longitude) are sent to the U.S. National Weather Service (api.weather.gov) or Open-Meteo for non-US locations to fetch forecasts.</li>
-    <li><strong>Map Tile Providers:</strong> Map tiles and offline map packs are fetched from OpenStreetMap / Esri / USGS tile servers, which receive standard HTTP requests for map tiles.</li>
-  </ul>
+    <h2>1. Information we collect</h2>
+    <p><strong>Account information (only if you sign in).</strong> AnglerIQ uses Google Sign-In through Firebase Authentication. We receive your Firebase user ID, and may receive your Google display name and email address. These are used to sign you in, sync your data, and show a name on community posts you choose to share.</p>
+    <p><strong>On-device fishing data.</strong> The app stores catch logs, waypoints, tackle items, guide-trip notes, downloaded offline map packs, and local photo file paths in a database and files on your device. An optional PIN lock (called the Private Vault / Zero-Knowledge lock in the app) stores only a salted PIN hash and lock settings on the device. The PIN itself is not sent to our servers. This lock is a screen lock; it does not encrypt your cloud data.</p>
+    <p><strong>Cloud sync (only if you sign in).</strong> When you are signed in, the app syncs your catch logs, waypoints (unless you save a pin as local-only), tackle, and guide-trip notes to Google Cloud Firestore. Personal catch logs and waypoints may include the exact latitude and longitude you logged. Catch photos themselves stay on the device; the cloud record may store a local file path, not the image file.</p>
+    <p><strong>Location.</strong> If you grant location permission, the app uses precise or approximate GPS for the live map, weather and marine lookups, auto-detecting a launch location, and optional coordinates on catch logs and waypoints. You can deny location permission; some features will then be limited. Community posts do not publish your exact coordinates; the app fuzzes them before sharing (see Community, below).</p>
+    <p><strong>Photos.</strong> If you grant camera or photo access, images you take or choose can be attached to a catch log on the device and, if you use Fish Vision / AI Fish ID, sent to Google’s Gemini models for species identification.</p>
+    <p><strong>Microphone and voice.</strong> If you use the hands-free Voice Guide and grant microphone permission, the app uses Android speech recognition. Depending on your device and Google settings, that audio may be processed by Google’s speech services. We do not operate a separate voice-recording server.</p>
+    <p><strong>Bluetooth and sonar.</strong> Bluetooth permissions are used only if you choose to connect a compatible marine or sonar accessory. Connection details stay on the device unless you later include related readings in a catch you sync.</p>
+    <p><strong>Purchases.</strong> Pro subscriptions and the lifetime unlock are processed by Google Play Billing using product IDs <code>angleriq_pro_monthly</code>, <code>angleriq_pro_annual</code>, and <code>angleriq_pro_lifetime</code>. We do not receive or store your full payment card number. The app may cache a Pro entitlement on the device for up to 30 days so features can work offline. For checkout, the app may send Google Play a hashed form of your Firebase user ID as an obfuscated account identifier, not your email or name.</p>
+    <p><strong>Diagnostics.</strong> In official release builds, Firebase Crashlytics collects crash and non-fatal error reports, including device and app information, the active screen name, install source, and error details. We did not find the app attaching your email address to Crashlytics. Error reports may include your Firebase user ID or technical paths. Crashlytics collection is turned off in debug builds. The app does not include the Firebase Analytics SDK.</p>
+    <p><strong>This website.</strong> The AnglerIQ landing page’s beta form opens an email draft to <a href="mailto:carrissii@gmail.com">carrissii@gmail.com</a> from your own mail app. It does not post your address to a server of ours. If you send that email, we receive whatever you include in it (typically email, platform, and water type).</p>
+    <p><strong>Desktop Trip Planner.</strong> The optional web trip planner runs in your browser. Trip names, pins, and baits stay in the browser until you generate a QR code, a local <code>angleriq://trip</code> link, or a GPX file. The planner does send map-tile requests and, when you search or load weather, the place name or coordinates you entered to third-party map and weather services (see below).</p>
 
-  <h2>3. Community Content &amp; Moderation</h2>
-  <p>Community catch reports are visible to other signed-in users. Users can report objectionable posts or AI responses and block other users directly inside the app.</p>
+    <h2>2. How we use information</h2>
+    <ul>
+      <li>To provide offline maps, catch logging, weather, and related fishing tools.</li>
+      <li>To sync your library across sessions when you sign in.</li>
+      <li>To run optional AI features you invoke (Fish ID and the fishing guide).</li>
+      <li>To show community posts you choose to share, and to let you like, report, or block.</li>
+      <li>To verify Pro purchases and keep the paywall accurate.</li>
+      <li>To diagnose crashes and fix the app.</li>
+      <li>To respond if you email us, including beta, privacy, or deletion requests.</li>
+    </ul>
 
-  <h2>4. Data Retention &amp; Deletion</h2>
-  <p>You may export your catch log (CSV/JSON) or permanently delete your account and associated cloud data directly inside the app (Community tab → Account → Delete Account) or via our <a href="./delete-account.html">Account Deletion instructions</a>.</p>
+    <h2>3. Community posts</h2>
+    <p>
+      The Club feed is limited to signed-in users. If you share a catch, other signed-in users can see the species, notes, rig details, a general region label, and fuzzed coordinates — not your exact GPS. The app applies that fuzzing on your device, and the server rules require a “coordinates fuzzed” flag. Exact personal-log coordinates are still stored in your private cloud documents if you are signed in.
+    </p>
+    <p>
+      You can report a community post or block another user from the Club tab. You will be asked to accept short community guidelines before sharing. Reports are stored so we can review them. We do not currently offer a way for you to delete a report after you send it.
+    </p>
 
-  <h2>5. Contact</h2>
-  <p>For privacy inquiries, contact: <a href="mailto:carrissii@gmail.com">carrissii@gmail.com</a></p>
+    <h2>4. Third-party services</h2>
+    <p>AnglerIQ sends information to the following services, and only as needed for the feature you are using:</p>
+    <ul>
+      <li><strong>Google Firebase</strong> (Authentication, Cloud Firestore, App Check, Crashlytics, and Firebase AI / Gemini). If you use Fish Vision or the AI fishing guide, Google processes the photo and the prompt, which may include a location label, approximate coordinates, weather summary, and a short summary of your catch history.</li>
+      <li><strong>Google Play</strong>, for distribution, Play Integrity attestation on Play-installed release builds, and in-app purchases. Sideloaded release builds may use reCAPTCHA-based App Check instead of Play Integrity.</li>
+      <li><strong>U.S. National Weather Service</strong> (<code>api.weather.gov</code>) for U.S. forecasts. Requests include latitude and longitude. The app identifies itself with a developer contact address in the request header; that is not your email.</li>
+      <li><strong>Open-Meteo</strong>, as a weather source when a U.S. National Weather Service forecast is not used (including the Desktop Trip Planner, and non-U.S. or fallback lookups in the app). Requests include coordinates or a place name for geocoding.</li>
+      <li><strong>Map tile providers</strong>, which receive standard tile requests for the map area you view or download. The app and planner use Esri ArcGIS imagery and ocean base maps, OpenTopoMap, OpenSeaMap, and NOAA chart tiles.</li>
+      <li>The Desktop Trip Planner also loads publicly hosted scripts (including Leaflet and related libraries) from third-party CDNs.</li>
+    </ul>
+    <p>Those providers process data under their own privacy policies. We do not sell your personal information.</p>
+
+    <h2>5. Retention</h2>
+    <p>
+      On-device data remains until you delete individual items, clear the app’s storage in Android settings, or uninstall the app. If you sign in, cloud data remains until you delete those items, delete your account, or ask us to delete it as described in our
+      <a href="./delete-account.html">Account Deletion</a> page.
+    </p>
+    <p>
+      Android backup is enabled. The app’s backup rules include SharedPreferences (except Play paywall cache) and may therefore include your vault PIN hash and lock settings if you use Android Backup or device transfer. Payment cache is excluded from backup.
+    </p>
+    <p>
+      Crash reports and content reports may be kept for a limited time for security and abuse review. Google Play keeps its own purchase records.
+    </p>
+
+    <h2>6. Security</h2>
+    <p>
+      Cloud data is protected by Firebase Authentication and Firestore security rules that restrict private documents to the signed-in owner. Community posts are readable by other signed-in users. App Check is used to attest official app traffic. No method of transmission or storage is completely secure. Please use the PIN lock if you want an extra on-device barrier, and do not share screenshots of private waypoints.
+    </p>
+
+    <h2>7. Children</h2>
+    <p>
+      AnglerIQ is not directed at children under 13, and we do not knowingly collect personal information from children under 13. If you believe a child has provided us personal information, contact us and we will delete it.
+    </p>
+
+    <h2>8. Your rights and choices</h2>
+    <ul>
+      <li>You can use the app without signing in.</li>
+      <li>You can deny camera, microphone, location, or Bluetooth permissions.</li>
+      <li>You can avoid AI features by not submitting photos or questions to them.</li>
+      <li>You can avoid the community feed by not signing in or not sharing catches.</li>
+      <li>You can export a catch log from the app when that feature is available, and you can delete individual logs and waypoints in the app.</li>
+      <li>You can delete your account and cloud data in the app, or by email, as explained on the <a href="./delete-account.html">Account Deletion</a> page.</li>
+      <li>Manage or cancel a subscription in Google Play &gt; Subscriptions. Deleting your AnglerIQ account does not, by itself, cancel a Google Play subscription.</li>
+    </ul>
+    <p>Depending on where you live, you may also have rights to access, correct, or delete personal information, or to appeal a deletion decision. Email us to make a request.</p>
+
+    <h2>9. Changes</h2>
+    <p>
+      We may update this policy as the app changes. The effective date at the top will be revised when we do. Continued use of the app after an update means you are being informed of the revised policy on this page.
+    </p>
+
+    <h2>10. Contact</h2>
+    <p>
+      Nicholas Bozzi<br />
+      Email: <a href="mailto:carrissii@gmail.com">carrissii@gmail.com</a>
+    </p>
+  </main>
+
+  <footer>
+    <div class="container">
+      <p>AnglerIQ — Private-First Fishing Maps, Depth &amp; Catch Log</p>
+      <p style="margin-top:8px;">
+        <a href="./index.html">Home</a>
+        <a href="./privacy-policy.html">Privacy Policy</a>
+        <a href="./delete-account.html">Account Deletion</a>
+      </p>
+    </div>
+  </footer>
 </body>
 </html>
