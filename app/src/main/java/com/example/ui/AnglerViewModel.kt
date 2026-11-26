@@ -1124,7 +1124,11 @@ class AnglerViewModel(
     activeIntelJob =
       viewModelScope.launch {
         _waterBodyIntelState.value = UiState.Loading
-        val result = guideAiRepository.fetchLocationWaterBodyIntel(label, lat, lon, weather)
+        val result =
+          guideAiRepository.fetchLocationWaterBodyIntel(label, lat, lon, weather) { partial ->
+            locationIntelCache[cacheKey] = partial
+            _waterBodyIntelState.value = UiState.Success(partial)
+          }
         result.fold(
           onSuccess = { intel ->
             locationIntelCache[cacheKey] = intel

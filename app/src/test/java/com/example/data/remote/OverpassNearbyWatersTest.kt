@@ -1,10 +1,19 @@
 package com.example.data.remote
 
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlinx.coroutines.runBlocking
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -165,24 +174,159 @@ class OverpassNearbyWatersTest {
   }
 
   @Test
-  fun buildQuery_usesNwrAroundAndRequestedTags() {
-    val query = OverpassWaterParser.buildQuery(29.74, -95.42, 48_280)
-    assertTrue(query.contains("nwr(around:48280,29.74000,-95.42000)"))
-    assertTrue(query.contains("out tags center"))
-    assertTrue(query.contains("""["natural"="water"]"""))
-    assertTrue(query.contains("""["waterway"~"^(river|stream|canal|tidal_channel|ditch|drain|fairway)$"]"""))
-    assertTrue(query.contains("""["natural"="bay"]"""))
-    assertTrue(query.contains("""["landuse"="reservoir"]"""))
-    assertFalse(query.contains("node(around"))
+  fun buildQuery_usesBboxTimeout15AndCenterTags() {
+    val query = OverpassWaterParser.buildQuery(29.73, -95.42)
+    assertTrue(query.contains("[timeout:15]"))
+    assertTrue(query.contains("out center tags"))
+    assertTrue(query.contains("""["natural"="water"]["name"]"""))
+    assertTrue(query.contains("""["waterway"~"^(river|stream|canal)$"]["name"]"""))
+    assertTrue(query.contains("""["natural"="bay"]["name"]"""))
+    assertTrue(query.contains("""["landuse"="reservoir"]["name"]"""))
+    assertFalse("around: is slower than a bbox for this query", query.contains("around:"))
+    assertFalse(query.contains("node("))
+    // 25 km bbox around Houston should include Brays/Buffalo Bayou (~2 mi) and not be tiny.
+    val box = OverpassWaterParser.boundingBox(29.73, -95.42)
+    assertEquals(4, box.size)
+    assertTrue("south ${box[0]}", box[0] in 29.40..29.60)
+    assertTrue("west ${box[1]}", box[1] in -95.80..-95.55)
+    assertTrue("north ${box[2]}", box[2] in 29.90..30.05)
+    assertTrue("east ${box[3]}", box[3] in -95.30..-95.10)
+    val bboxNeedle = String.format(java.util.Locale.US, "nwr(%.5f,%.5f,%.5f,%.5f)", box[0], box[1], box[2], box[3])
+    assertTrue("missing $bboxNeedle in $query", query.contains(bboxNeedle))
   }
 
   @Test
   fun cacheKey_roundsToPrivacyCell() {
-    val a = OverpassNearbyWatersClient.cacheKey(29.74, -95.42, 48_280)
-    val b = OverpassNearbyWatersClient.cacheKey(29.76, -95.41, 48_280)
+    val a = OverpassNearbyWatersClient.cacheKey(29.74, -95.42, 25_000)
+    val b = OverpassNearbyWatersClient.cacheKey(29.76, -95.41, 25_000)
     // 29.74 and 29.76 both round to 29.75; -95.42 and -95.41 both round to -95.40
     assertEquals(a, b)
-    val far = OverpassNearbyWatersClient.cacheKey(30.10, -95.42, 48_280)
+    val far = OverpassNearbyWatersClient.cacheKey(30.10, -95.42, 25_000)
     assertFalse(a == far)
+  }
+
+  private fun scriptedClient(bodiesByHost: Map<String, String>): OverpassNearbyWatersClient {
+    val interceptor = Interceptor { chain ->
+      val host = chain.request().url.host
+      val payload = bodiesByHost[host] ?: error("unexpected host $host")
+      Response.Builder()
+        .request(chain.request())
+        .protocol(Protocol.HTTP_1_1)
+        .code(200)
+        .message("OK")
+        .body(payload.toResponseBody("application/json".toMediaType()))
+        .build()
+    }
+    val http = OkHttpClient.Builder().addInterceptor(interceptor).build()
+    val endpoints = bodiesByHost.keys.map { "https://$it/api/interpreter" }
+    return OverpassNearbyWatersClient(
+      httpClient = http,
+      endpoints = endpoints,
+      perEndpointTimeoutMs = 2_000,
+      overallTimeoutMs = 3_000,
+    )
+  }
+
+  @Test
+  fun client_skipsEmptyJsonAndReturnsFirstNonEmpty() = runBlocking {
+    val full =
+      overpassJson(
+        element("way", 29.76, -95.36, tags("waterway" to "river", "name" to "Buffalo Bayou"), useCenter = true),
+        element("way", 29.75, -95.40, tags("waterway" to "river", "name" to "Brays Bayou"), useCenter = true),
+      )
+    val client =
+      scriptedClient(
+        mapOf(
+          "empty.example" to """{"elements":[]}""",
+          "full.example" to full,
+        )
+      )
+    val result = client.fetchNearbyWaters(29.73, -95.42)
+    assertEquals(null, result.errorMessage)
+    assertEquals(2, result.waters.size)
+    assertTrue(result.waters.any { it.name == "Buffalo Bayou" })
+    assertTrue(result.waters.any { it.name == "Brays Bayou" })
+  }
+
+  @Test
+  fun client_timesOutAHungEndpointAndUsesAFastSibling() = runBlocking {
+    val full =
+      overpassJson(
+        element("way", 29.76, -95.36, tags("waterway" to "river", "name" to "Buffalo Bayou"), useCenter = true),
+      )
+    val interceptor = Interceptor { chain ->
+      when (chain.request().url.host) {
+        "hang.example" -> {
+          try {
+            Thread.sleep(5_000)
+          } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+          }
+          Response.Builder()
+            .request(chain.request())
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body("""{"elements":[]}""".toResponseBody("application/json".toMediaType()))
+            .build()
+        }
+        "fast.example" ->
+          Response.Builder()
+            .request(chain.request())
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body(full.toResponseBody("application/json".toMediaType()))
+            .build()
+        else -> error("unexpected host")
+      }
+    }
+    val http =
+      OkHttpClient.Builder()
+        .addInterceptor(interceptor)
+        .callTimeout(2, TimeUnit.SECONDS)
+        .build()
+    val client =
+      OverpassNearbyWatersClient(
+        httpClient = http,
+        endpoints = listOf("https://hang.example/api/interpreter", "https://fast.example/api/interpreter"),
+        perEndpointTimeoutMs = 400,
+        overallTimeoutMs = 1_500,
+      )
+    val started = System.currentTimeMillis()
+    val result = client.fetchNearbyWaters(29.73, -95.42)
+    val elapsed = System.currentTimeMillis() - started
+    assertEquals(listOf("Buffalo Bayou"), result.waters.map { it.name })
+    assertTrue("should not wait on the hung endpoint, took ${elapsed}ms", elapsed < 1_500)
+  }
+
+  @Test
+  fun client_cachesByRoundedCell() = runBlocking {
+    var hits = 0
+    val full =
+      overpassJson(
+        element("way", 29.76, -95.36, tags("waterway" to "river", "name" to "Buffalo Bayou"), useCenter = true),
+      )
+    val interceptor = Interceptor { chain ->
+      hits += 1
+      Response.Builder()
+        .request(chain.request())
+        .protocol(Protocol.HTTP_1_1)
+        .code(200)
+        .message("OK")
+        .body(full.toResponseBody("application/json".toMediaType()))
+        .build()
+    }
+    val client =
+      OverpassNearbyWatersClient(
+        httpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
+        endpoints = listOf("https://once.example/api/interpreter"),
+      )
+    val first = client.fetchNearbyWaters(29.73, -95.42, nowMillis = 1_000)
+    val second = client.fetchNearbyWaters(29.74, -95.41, nowMillis = 2_000)
+    assertEquals(1, hits)
+    assertFalse(first.fromCache)
+    assertTrue(second.fromCache)
+    assertEquals("Buffalo Bayou", second.waters.single().name)
   }
 }

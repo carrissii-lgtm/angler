@@ -9,15 +9,27 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /** Result of an OpenStreetMap Overpass nearby-water lookup. */
 data class OverpassLookupResult(
@@ -31,39 +43,39 @@ data class OverpassLookupResult(
  * Kept free of Android types so unit tests can run on the JVM.
  */
 object OverpassWaterParser {
-  const val DEFAULT_RADIUS_METERS = 48_280 // 30 miles
+  const val DEFAULT_RADIUS_METERS = 25_000 // ~15.5 miles; bbox queries stay fast
   const val DEFAULT_MAX_RESULTS = 40
+  const val QUERY_TIMEOUT_SECONDS = 15
   private const val EARTH_RADIUS_MILES = 3958.8
+  private const val METERS_PER_DEGREE_LAT = 111_320.0
 
   private val NAME_KEYS = listOf("name", "name:en", "official_name", "loc_name", "alt_name")
   private val SUBSTANTIAL_UNNAMED_WATER =
     setOf("lake", "reservoir", "pond", "lagoon", "oxbow", "basin", "bay")
 
-  fun buildQuery(lat: Double, lon: Double, radiusMeters: Int = DEFAULT_RADIUS_METERS): String {
+  /** South, west, north, east in decimal degrees for an Overpass bbox. */
+  fun boundingBox(lat: Double, lon: Double, radiusMeters: Int = DEFAULT_RADIUS_METERS): DoubleArray {
     val r = radiusMeters.coerceIn(500, 80_000)
-    val around = String.format(Locale.US, "around:%d,%.5f,%.5f", r, lat, lon)
-    // Named features of every water type, plus unnamed lakes/reservoirs/ponds/bays only.
-    // nwr = nodes, ways, and relations. A nodes-only query would miss almost all real waters.
+    val latDelta = r / METERS_PER_DEGREE_LAT
+    val lonDelta = r / (METERS_PER_DEGREE_LAT * kotlin.math.abs(cos(Math.toRadians(lat))).coerceAtLeast(0.01))
+    return doubleArrayOf(lat - latDelta, lon - lonDelta, lat + latDelta, lon + lonDelta)
+  }
+
+  fun buildQuery(lat: Double, lon: Double, radiusMeters: Int = DEFAULT_RADIUS_METERS): String {
+    val box = boundingBox(lat, lon, radiusMeters)
+    val bbox = String.format(Locale.US, "%.5f,%.5f,%.5f,%.5f", box[0], box[1], box[2], box[3])
+    // Named waters only, via a bbox (faster than around:) and a 15s server timeout.
+    // nwr = nodes, ways, and relations so way/relation lakes are not missed. out center tags
+    // supplies centroids for ways and relations.
     return """
-      [out:json][timeout:60];
+      [out:json][timeout:$QUERY_TIMEOUT_SECONDS];
       (
-        nwr($around)["natural"="water"]["name"];
-        nwr($around)["natural"="water"]["name:en"];
-        nwr($around)["water"]["name"];
-        nwr($around)["water"]["name:en"];
-        nwr($around)["waterway"~"^(river|stream|canal|tidal_channel|ditch|drain|fairway)$"]["name"];
-        nwr($around)["waterway"~"^(river|stream|canal|tidal_channel|ditch|drain|fairway)$"]["name:en"];
-        nwr($around)["natural"="bay"]["name"];
-        nwr($around)["natural"="bay"]["name:en"];
-        nwr($around)["natural"="strait"]["name"];
-        nwr($around)["landuse"="reservoir"]["name"];
-        nwr($around)["landuse"="reservoir"]["name:en"];
-        nwr($around)["landuse"="basin"]["name"];
-        nwr($around)["natural"="water"]["water"~"^(lake|reservoir|pond|lagoon|oxbow|basin)$"][!"name"][!"name:en"];
-        nwr($around)["landuse"="reservoir"][!"name"][!"name:en"];
-        nwr($around)["natural"="bay"][!"name"][!"name:en"];
+        nwr($bbox)["natural"="water"]["name"];
+        nwr($bbox)["waterway"~"^(river|stream|canal)$"]["name"];
+        nwr($bbox)["natural"="bay"]["name"];
+        nwr($bbox)["landuse"="reservoir"]["name"];
       );
-      out tags center;
+      out center tags;
     """.trimIndent()
   }
 
@@ -258,13 +270,16 @@ object OverpassWaterParser {
 }
 
 /**
- * HTTPS Overpass client with endpoint fallbacks, timeouts, and a small in-memory
- * per-area cache so repeat opens in the same privacy cell are fast.
- * No API key and no billing.
+ * HTTPS Overpass client. Endpoints are queried in parallel with short timeouts;
+ * the first non-empty result wins so a single overloaded mirror cannot stall the
+ * map. A small in-memory per-area cache makes repeat opens in the same privacy
+ * cell instant. No API key and no billing.
  */
 class OverpassNearbyWatersClient(
   private val httpClient: OkHttpClient = defaultHttpClient(),
   private val endpoints: List<String> = DEFAULT_ENDPOINTS,
+  private val perEndpointTimeoutMs: Long = PER_ENDPOINT_TIMEOUT_MS,
+  private val overallTimeoutMs: Long = OVERALL_TIMEOUT_MS,
 ) {
   private data class CacheEntry(val storedAtMillis: Long, val result: OverpassLookupResult)
 
@@ -286,75 +301,119 @@ class OverpassNearbyWatersClient(
       }
 
       val query = OverpassWaterParser.buildQuery(lat, lon, radiusMeters)
-      val errors = mutableListOf<String>()
-      for (endpoint in endpoints) {
-        try {
-          val body = postQuery(endpoint, query)
-          if (body.isNullOrBlank()) {
-            errors += "$endpoint: empty response"
-            continue
+      val errors = ConcurrentLinkedQueue<String>()
+      val winner = CompletableDeferred<OverpassLookupResult>()
+
+      supervisorScope {
+        val jobs =
+          endpoints.map { endpoint ->
+            launch {
+              val host = endpoint.substringAfter("//").substringBefore("/")
+              try {
+                withTimeout(perEndpointTimeoutMs) {
+                  val body = postQuery(endpoint, query)
+                  if (body.isNullOrBlank()) {
+                    errors += "$host: empty response"
+                    return@withTimeout
+                  }
+                  val trimmed = body.trimStart()
+                  if (trimmed.startsWith("<") || trimmed.startsWith("#")) {
+                    errors += "$host: non-JSON response"
+                    return@withTimeout
+                  }
+                  val waters = OverpassWaterParser.parseElements(body, lat, lon, maxResults)
+                  if (waters.isEmpty()) {
+                    // Empty can mean a regional extract or a capacity stub — try others.
+                    errors += "$host: no waters in this area"
+                  } else if (!winner.isCompleted) {
+                    winner.complete(OverpassLookupResult(waters = waters, errorMessage = null))
+                  }
+                }
+              } catch (e: CancellationException) {
+                throw e
+              } catch (e: Exception) {
+                errors += "$host: ${e.message ?: e.javaClass.simpleName}"
+              }
+            }
           }
-          if (body.trimStart().startsWith("<")) {
-            errors += "$endpoint: non-JSON response"
-            continue
-          }
-          val waters = OverpassWaterParser.parseElements(body, lat, lon, maxResults)
-          val result = OverpassLookupResult(waters = waters, errorMessage = null)
+
+        val result = withTimeoutOrNull(overallTimeoutMs) { winner.await() }
+        jobs.forEach { it.cancel() }
+        if (result != null) {
           cache[cacheKey] = CacheEntry(nowMillis, result)
-          return@withContext result
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          errors += "${endpoint.substringAfter("//").substringBefore("/")}: ${e.message ?: e.javaClass.simpleName}"
+          return@supervisorScope result
         }
+        OverpassLookupResult(
+          waters = emptyList(),
+          errorMessage =
+            "Couldn't reach OpenStreetMap Overpass (${errors.joinToString("; ").ifBlank { "all endpoints failed or timed out" }}).",
+        )
       }
-      OverpassLookupResult(
-        waters = emptyList(),
-        errorMessage =
-          "Couldn't reach OpenStreetMap Overpass (${errors.joinToString("; ").ifBlank { "all endpoints failed" }}).",
-      )
     }
 
   fun clearCache() {
     cache.clear()
   }
 
-  private fun postQuery(endpoint: String, query: String): String? {
-    val request =
-      Request.Builder()
-        .url(endpoint)
-        .header("User-Agent", USER_AGENT)
-        .header("Accept", "application/json")
-        .post(FormBody.Builder().add("data", query).build())
-        .build()
-    httpClient.newCall(request).execute().use { response ->
-      val body = response.body?.string()
-      if (!response.isSuccessful) {
-        throw IOException("HTTP ${response.code}")
-      }
-      return body
+  private suspend fun postQuery(endpoint: String, query: String): String? =
+    suspendCancellableCoroutine { cont ->
+      val request =
+        Request.Builder()
+          .url(endpoint)
+          .header("User-Agent", USER_AGENT)
+          .header("Accept", "application/json")
+          .post(FormBody.Builder().add("data", query).build())
+          .build()
+      val call = httpClient.newCall(request)
+      cont.invokeOnCancellation { call.cancel() }
+      call.enqueue(
+        object : Callback {
+          override fun onFailure(call: Call, e: IOException) {
+            if (cont.isActive) cont.resumeWithException(e)
+          }
+
+          override fun onResponse(call: Call, response: Response) {
+            response.use { resp ->
+              val body = resp.body?.string()
+              if (!cont.isActive) return
+              if (!resp.isSuccessful) {
+                val hint = body?.trim()?.lineSequence()?.firstOrNull()?.take(80).orEmpty()
+                cont.resumeWithException(IOException("HTTP ${resp.code}${if (hint.isNotEmpty()) " $hint" else ""}"))
+              } else {
+                cont.resume(body)
+              }
+            }
+          }
+        },
+      )
     }
-  }
 
   companion object {
     val shared: OverpassNearbyWatersClient by lazy { OverpassNearbyWatersClient() }
 
+    // Official mirrors first, plus the French public instance which stays up when
+    // de/kumi/coffee are at capacity. Regional extracts (e.g. osm.ch) are omitted
+    // because a successful empty body would hide waters in other countries.
     val DEFAULT_ENDPOINTS: List<String> =
       listOf(
+        "https://overpass.openstreetmap.fr/api/interpreter",
         "https://overpass.private.coffee/api/interpreter",
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
       )
+
+    const val PER_ENDPOINT_TIMEOUT_MS = 8_000L
+    const val OVERALL_TIMEOUT_MS = 10_000L
 
     private const val USER_AGENT = "AnglerIQ/1.0 (nearby water lookup; https://github.com/carrissii-lgtm/angler)"
     private const val CACHE_TTL_MS = 6L * 60L * 60L * 1000L
 
     private fun defaultHttpClient(): OkHttpClient =
       OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .callTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .writeTimeout(5, TimeUnit.SECONDS)
+        .callTimeout(8, TimeUnit.SECONDS)
         .build()
 
     internal fun cacheKey(lat: Double, lon: Double, radiusMeters: Int): String {

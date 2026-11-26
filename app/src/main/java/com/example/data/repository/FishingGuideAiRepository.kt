@@ -378,6 +378,7 @@ class FishingGuideAiRepository {
     lat: Double,
     lon: Double,
     weather: WeatherConditions,
+    onOsmReady: ((WaterBodyIntelligence) -> Unit)? = null,
   ): Result<WaterBodyIntelligence> {
     val osmLookup =
       try {
@@ -392,6 +393,20 @@ class FishingGuideAiRepository {
           errorMessage = "Couldn't load nearby lakes and ponds from OpenStreetMap. ${e.message ?: "Please try again."}",
         )
       }
+
+    // Show OSM waters immediately. Gemini species/tackle enrichment must not block the list.
+    if (osmLookup.waters.isNotEmpty()) {
+      onOsmReady?.invoke(
+        partialIntelFromOverpass(
+          locationLabel,
+          lat,
+          lon,
+          weather,
+          osmLookup,
+          "Nearby waters are from OpenStreetMap. Species and tackle tips are still loading.",
+        )
+      )
+    }
 
     return try {
       val dateStr = SimpleDateFormat("MMMM d, yyyy", Locale.US).format(Date())
