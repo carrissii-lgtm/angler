@@ -47,7 +47,9 @@ fun configureAppCheck(context: Context, intent: Intent?) {
     }
 
     if (BuildConfig.DEBUG) {
-      val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
+      val debugToken =
+        BuildConfig.FIREBASE_APPCHECK_DEBUG_TOKEN.takeIf { it.isNotBlank() }
+          ?: intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
       if (!debugToken.isNullOrEmpty()) {
         val persistenceKey = FirebaseApp.getInstance().persistenceKey
         val prefs =
@@ -59,7 +61,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         prefs.edit().putString(DEBUG_SECRET_KEY, debugToken).commit()
         Log.d(TAG_APP_CHECK, "App Check debug secret configured successfully.")
       } else {
-        Log.w(TAG_APP_CHECK, "No debug token found in Intent extra.")
+        Log.w(TAG_APP_CHECK, "No debug token found in BuildConfig or Intent extra.")
       }
 
       FirebaseAppCheck.getInstance().installAppCheckProviderFactory(

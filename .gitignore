@@ -19,4 +19,4 @@ debug.keystore
 *.jks
 *.keystore
 *-debug.log
-
+app/appcheck-debug-token.txt
