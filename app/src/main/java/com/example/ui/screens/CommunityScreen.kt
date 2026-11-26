@@ -23,11 +23,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.LocationOn
@@ -107,20 +109,36 @@ fun CommunityScreen(
   val scope = rememberCoroutineScope()
   val credentialManager = remember(context) { CredentialManager.create(context) }
   val communityState by viewModel.communityState.collectAsStateWithLifecycle()
+  val blockedUserIds by viewModel.blockedUserIds.collectAsStateWithLifecycle()
   val analytics by viewModel.analytics.collectAsStateWithLifecycle()
   val waterBodyIntelState by viewModel.waterBodyIntelState.collectAsStateWithLifecycle()
   val isLocationPrivate by viewModel.isLocationPrivate.collectAsStateWithLifecycle()
+
+  val ugcPrefs = remember(context) {
+    context.applicationContext.getSharedPreferences("angleriq_ugc_prefs", android.content.Context.MODE_PRIVATE)
+  }
+  var ugcTermsAccepted by remember {
+    mutableStateOf(ugcPrefs.getBoolean("community_terms_accepted", false))
+  }
+  var showUgcTermsDialog by remember { mutableStateOf(false) }
 
   var activeSection by remember { mutableStateOf(CommunitySection.FEED) }
   var selectedWaterBody by remember { mutableStateOf("ALL") }
   var depthFilter by remember { mutableStateOf("ALL") }
   var seaweedOnly by remember { mutableStateOf(false) }
   var showSignOutConfirm by remember { mutableStateOf(false) }
+  var showDeleteAccountConfirm by remember { mutableStateOf(false) }
+  var isDeletingAccount by remember { mutableStateOf(false) }
+  var reportTargetPost by remember { mutableStateOf<CommunityCatchPost?>(null) }
+  var blockTargetPost by remember { mutableStateOf<CommunityCatchPost?>(null) }
   var isSigningIn by remember { mutableStateOf(false) }
   var signInError by remember { mutableStateOf<String?>(null) }
 
   val activeIntelLocation = (waterBodyIntelState as? UiState.Success)?.data?.locationName
-  val allCommunityPosts = (communityState as? UiState.Success)?.data.orEmpty()
+  val allCommunityPosts =
+    remember(communityState, blockedUserIds) {
+      (communityState as? UiState.Success)?.data.orEmpty().filter { it.authorId !in blockedUserIds }
+    }
 
   val waterBodyOptions =
     remember(allCommunityPosts, activeIntelLocation) {
@@ -167,7 +185,9 @@ fun CommunityScreen(
     floatingActionButton = {
       if (viewModel.isSignedIn && !isLocationPrivate) {
         ExtendedFloatingActionButton(
-          onClick = onOpenLogCatch,
+          onClick = {
+            if (ugcTermsAccepted) onOpenLogCatch() else showUgcTermsDialog = true
+          },
           icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
           text = { Text("Share Catch") },
           containerColor = MaterialTheme.colorScheme.secondary,
@@ -523,6 +543,8 @@ fun CommunityScreen(
                       currentUserId = viewModel.currentUserId,
                       onToggleLike = { viewModel.toggleCommunityLike(post) },
                       onDelete = { viewModel.deleteCommunityPost(post.id) },
+                      onReport = { reportTargetPost = post },
+                      onBlockAuthor = { blockTargetPost = post },
                     )
                   }
                 }
@@ -537,9 +559,21 @@ fun CommunityScreen(
   if (showSignOutConfirm) {
     AlertDialog(
       onDismissRequest = { showSignOutConfirm = false },
-      title = { Text("Sign Out?") },
+      title = { Text("Account & Sign Out") },
       text = {
-        Text("You'll stay signed in automatically unless you sign out here.")
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Text("You'll stay signed in automatically unless you sign out here.")
+          OutlinedButton(
+            onClick = {
+              showSignOutConfirm = false
+              showDeleteAccountConfirm = true
+            },
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.fillMaxWidth().testTag("delete_account_open_btn"),
+          ) {
+            Text("Delete Account & Cloud Data", color = MaterialTheme.colorScheme.error)
+          }
+        }
       },
       confirmButton = {
         Button(
@@ -553,6 +587,132 @@ fun CommunityScreen(
       },
       dismissButton = {
         TextButton(onClick = { showSignOutConfirm = false }) {
+          Text("Cancel")
+        }
+      },
+    )
+  }
+
+  if (showDeleteAccountConfirm) {
+    AlertDialog(
+      onDismissRequest = { if (!isDeletingAccount) showDeleteAccountConfirm = false },
+      title = { Text("Delete Account Permanently?") },
+      text = {
+        Text(
+          "This permanently deletes your Firebase Auth account, synced catches, waypoints, tacklebox, and community posts. Local on-device data can be cleared in Android Settings."
+        )
+      },
+      confirmButton = {
+        Button(
+          enabled = !isDeletingAccount,
+          onClick = {
+            isDeletingAccount = true
+            viewModel.deleteAccountAndData(
+              onDeleted = {
+                isDeletingAccount = false
+                showDeleteAccountConfirm = false
+                onSignOut()
+              },
+              onRequireReauth = {
+                isDeletingAccount = false
+                showDeleteAccountConfirm = false
+                onSignOut()
+              },
+            )
+          },
+        ) {
+          Text(if (isDeletingAccount) "Deleting…" else "Delete Forever")
+        }
+      },
+      dismissButton = {
+        TextButton(
+          enabled = !isDeletingAccount,
+          onClick = { showDeleteAccountConfirm = false },
+        ) {
+          Text("Cancel")
+        }
+      },
+    )
+  }
+
+  if (showUgcTermsDialog) {
+    AlertDialog(
+      onDismissRequest = { showUgcTermsDialog = false },
+      title = { Text("Community Guidelines") },
+      text = {
+        Text(
+          "By sharing catch reports, you agree not to post abusive, harassing, spam, or illegal content. Reports are reviewed and users may be blocked or removed."
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            ugcPrefs.edit().putBoolean("community_terms_accepted", true).apply()
+            ugcTermsAccepted = true
+            showUgcTermsDialog = false
+            onOpenLogCatch()
+          }
+        ) {
+          Text("I Agree & Continue")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showUgcTermsDialog = false }) {
+          Text("Cancel")
+        }
+      },
+    )
+  }
+
+  reportTargetPost?.let { target ->
+    AlertDialog(
+      onDismissRequest = { reportTargetPost = null },
+      title = { Text("Report Catch Post?") },
+      text = {
+        Text("Report ${target.anglerName}'s ${target.speciesName} post for spam, abuse, or inaccurate content?")
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            viewModel.reportContent(
+              targetType = "community_post",
+              targetId = target.id,
+              targetAuthorId = target.authorId,
+              reason = "User reported community post",
+            )
+            reportTargetPost = null
+          }
+        ) {
+          Text("Submit Report")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { reportTargetPost = null }) {
+          Text("Cancel")
+        }
+      },
+    )
+  }
+
+  blockTargetPost?.let { target ->
+    AlertDialog(
+      onDismissRequest = { blockTargetPost = null },
+      title = { Text("Block ${target.anglerName}?") },
+      text = {
+        Text("You will no longer see posts from ${target.anglerName} in your community feed.")
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            viewModel.blockUser(target.authorId)
+            blockTargetPost = null
+          }
+        ) {
+          Text("Block User")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { blockTargetPost = null }) {
           Text("Cancel")
         }
       },
@@ -819,6 +979,8 @@ private fun CommunityPostCard(
   currentUserId: String,
   onToggleLike: () -> Unit,
   onDelete: () -> Unit,
+  onReport: () -> Unit,
+  onBlockAuthor: () -> Unit,
 ) {
   val isMine = post.authorId == currentUserId
   val likedByMe = currentUserId in post.likedBy
@@ -997,6 +1159,23 @@ private fun CommunityPostCard(
               contentDescription = "Delete your post",
               tint = MaterialTheme.colorScheme.error,
             )
+          }
+        } else {
+          Row {
+            IconButton(onClick = onReport) {
+              Icon(
+                Icons.Rounded.Flag,
+                contentDescription = "Report post",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            IconButton(onClick = onBlockAuthor) {
+              Icon(
+                Icons.Rounded.Block,
+                contentDescription = "Block user",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
           }
         }
       }

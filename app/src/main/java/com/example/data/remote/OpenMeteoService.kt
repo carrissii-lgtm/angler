@@ -184,6 +184,7 @@ data class WeatherConditions(
   val solunarTable: SolunarTable,
   val dailyForecasts: List<DailyFishingForecast> = emptyList(),
   val isLive: Boolean,
+  val fetchedAtMillis: Long = System.currentTimeMillis(),
 )
 
 @JsonClass(generateAdapter = true)
@@ -306,8 +307,10 @@ object SolunarCalculator {
     val hourlyTemps = response.hourly?.temperature2m.orEmpty()
     val hourlyPrecip = response.hourly?.precipitation.orEmpty()
 
-    // Index ~24 corresponds roughly to current hour when past_days=1
-    val nowIdx = if (hourlyPressures.size >= 25) 24 else (hourlyPressures.size / 2).coerceAtLeast(0)
+    val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    val nowIdx =
+      if (hourlyPressures.size >= 48) (24 + currentHour).coerceIn(0, hourlyPressures.lastIndex)
+      else (hourlyPressures.size / 2).coerceAtLeast(0)
 
     val pressureDelta6h =
       if (hourlyPressures.size > nowIdx && nowIdx >= 6) {
@@ -410,7 +413,7 @@ object SolunarCalculator {
       )
     }
 
-    // Wind insight
+    // Wind insight (exhaustive branches)
     val windAdvisory =
       when {
         current.windSpeedMph >= 18.0 || current.windGustsMph >= 26.0 -> {
@@ -421,7 +424,15 @@ object SolunarCalculator {
           )
           "Strong gusts — open water unsafe; seek sheltered lee shores."
         }
-        current.windSpeedMph in 4.0..14.0 -> {
+        current.windSpeedMph >= 12.0 -> {
+          insights += WeatherInsight(
+            "Moderate / Choppy Wind (${current.windSpeedMph.roundToInt()} mph ${degreesToCardinal(current.windDirectionDeg)})",
+            "Noticeable chop on open water — use heavier jigs/spinnerbaits and watch small-craft drift.",
+            "GOOD",
+          )
+          "Moderate choppy wind (12–18 mph) — exercise caution on open water."
+        }
+        current.windSpeedMph >= 4.0 -> {
           insights += WeatherInsight(
             "Light Wind (${current.windSpeedMph.roundToInt()} mph ${degreesToCardinal(current.windDirectionDeg)})",
             "Light breeze pushes baitfish and oxygenated water toward the windward shoreline.",
@@ -720,7 +731,9 @@ object SolunarCalculator {
           when {
             windMax >= 18.0 || gustsMax >= 26.0 ->
               "Strong ${windMax.roundToInt()} mph $windDir wind (gusts ${gustsMax.roundToInt()} mph) — fish sheltered coves."
-            windMax in 4.0..14.0 ->
+            windMax >= 12.0 ->
+              "Moderate ${windMax.roundToInt()} mph $windDir chop — watch open-water drift."
+            windMax >= 4.0 ->
               "Manageable ${windMax.roundToInt()} mph $windDir breeze pushing bait onto windward shores."
             else -> "Calm conditions (< 4 mph) — downsize line and finesse presentations."
           }
@@ -798,7 +811,7 @@ object SolunarCalculator {
     }
   }
 
-  private fun buildOffline10DayForecasts(lon: Double, baseMillis: Long): List<DailyFishingForecast> {
+  internal fun buildOffline10DayForecasts(lon: Double, baseMillis: Long): List<DailyFishingForecast> {
     val dayNameFmt = SimpleDateFormat("EEE", Locale.US)
     val dateFmt = SimpleDateFormat("MMM d", Locale.US)
     val patternCycle =

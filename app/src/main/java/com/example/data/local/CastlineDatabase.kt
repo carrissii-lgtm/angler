@@ -41,7 +41,6 @@ abstract class CastlineDatabase : RoomDatabase() {
                 CastlineDatabase::class.java,
                 "angleriq_species.db",
               )
-              .fallbackToDestructiveMigration()
               .build()
               .also { instance = it }
         }

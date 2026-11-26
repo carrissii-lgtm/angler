@@ -99,25 +99,20 @@ fun HazardRadarSheet(
 ) {
   val windKt = (weather.windSpeedMph * 0.868976).roundToInt()
   val gustKt = (weather.windGustsMph * 0.868976).roundToInt()
-  val hasStormCell =
+  val hasThunderForecast =
     weather.conditionLabel.contains("Thunder", true) ||
       weather.conditionLabel.contains("Storm", true) ||
-      weather.conditionLabel.contains("Squall", true) ||
-      weather.conditionLabel.contains("Rain", true)
-  val estimatedStrikeDistanceMi =
-    when {
-      weather.conditionLabel.contains("Thunder", true) || weather.conditionLabel.contains("Storm", true) -> 6
-      weather.conditionLabel.contains("Rain", true) || weather.conditionLabel.contains("Shower", true) -> 19
-      else -> null
-    }
-  val gustTriggered = gustKt >= hazardSettings.windGustThresholdKt
-  val lightningTriggered =
-    estimatedStrikeDistanceMi != null &&
-      estimatedStrikeDistanceMi <= hazardSettings.lightningPerimeterMiles
-  val alertActive = gustTriggered || lightningTriggered
+      weather.conditionLabel.contains("Squall", true)
+  val hasRainForecast =
+    weather.conditionLabel.contains("Rain", true) ||
+      weather.conditionLabel.contains("Shower", true) ||
+      weather.conditionLabel.contains("Downpour", true)
+  val gustTriggered = weather.isLive && gustKt >= hazardSettings.windGustThresholdKt
+  val stormTriggered = weather.isLive && hasThunderForecast
+  val alertActive = gustTriggered || stormTriggered
 
-  val activeLat = gpsCoords?.first ?: mapFocusTarget.latitude
-  val activeLon = gpsCoords?.second ?: mapFocusTarget.longitude
+  val activeLat = gpsCoords?.first
+  val activeLon = gpsCoords?.second
   val defaultRamp = selectedChart.boatRamps.firstOrNull()
   val targetRampLat =
     hazardSettings.launchLat
@@ -128,7 +123,7 @@ fun HazardRadarSheet(
   val targetRampLabel = hazardSettings.launchLabel ?: defaultRamp?.name
 
   val launchBearing =
-    if (targetRampLat != null && targetRampLon != null) {
+    if (activeLat != null && activeLon != null && targetRampLat != null && targetRampLon != null) {
       computeBearingToLaunch(
         currentLat = activeLat,
         currentLon = activeLon,
@@ -167,12 +162,12 @@ fun HazardRadarSheet(
           )
           Column {
             Text(
-              text = "Squall, Lightning & Return Compass",
+              text = "Storm Watch & Return Bearing",
               style = MaterialTheme.typography.titleLarge,
               fontWeight = FontWeight.Bold,
             )
             Text(
-              text = "Small-craft hazard perimeter & magnetic return to ramp",
+              text = "Forecast wind/storm watch & GPS return bearing (True North)",
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -210,7 +205,12 @@ fun HazardRadarSheet(
                 tint = fg,
               )
               Text(
-                text = if (alertActive) "Small-Craft Hazard Alert" else "Perimeter Clear",
+                text =
+                  when {
+                    !weather.isLive -> "Cached / Offline Forecast"
+                    alertActive -> "Small-Craft Weather Watch"
+                    else -> "No Forecast Alerts"
+                  },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = fg,
@@ -219,27 +219,29 @@ fun HazardRadarSheet(
             FilterChip(
               selected = radarOverlayEnabled,
               onClick = onToggleRadarOverlay,
-              label = { Text(if (radarOverlayEnabled) "Radar On" else "Show Radar") },
+              label = { Text(if (radarOverlayEnabled) "Overlay On" else "Overlay Off") },
               modifier = Modifier.heightIn(min = 48.dp),
             )
           }
           Text(
             text =
-              "Live Wind: $windKt kt (${weather.windSpeedMph.roundToInt()} mph) ${weather.windDirection} • Gusts $gustKt kt • ${weather.conditionLabel}",
+              "${if (weather.isLive) "Forecast Wind" else "Cached Wind"}: $windKt kt (${weather.windSpeedMph.roundToInt()} mph) ${weather.windDirection} • Gusts $gustKt kt • ${weather.conditionLabel}",
             style = MaterialTheme.typography.bodyMedium,
             color = fg,
           )
           Text(
             text =
               when {
-                lightningTriggered ->
-                  "Lightning detected ~$estimatedStrikeDistanceMi mi out (inside your ${hazardSettings.lightningPerimeterMiles} mi perimeter). Head to launch."
-                hasStormCell && estimatedStrikeDistanceMi != null ->
-                  "Convective cells ~$estimatedStrikeDistanceMi mi away • Monitor sky closely."
+                !weather.isLive ->
+                  "Live weather data unavailable offline. Monitor local sky and marine radio."
+                stormTriggered ->
+                  "Thunderstorms are in the forecast for this area. Use caution and check NOAA/NWS radar."
+                hasRainForecast ->
+                  "Rain showers in the forecast for this area • Monitor local conditions."
                 gustTriggered ->
-                  "Wind gusts ($gustKt kt) exceed your ${hazardSettings.windGustThresholdKt} kt small-craft limit."
+                  "Forecast wind gusts ($gustKt kt) exceed your ${hazardSettings.windGustThresholdKt} kt small-craft limit."
                 else ->
-                  "No convective cells or gusts exceeding your alert thresholds."
+                  "No thunderstorms or gusts above your threshold in the current forecast."
               },
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,

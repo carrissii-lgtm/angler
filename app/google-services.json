@@ -1,0 +1,174 @@
+{
+  "project_info": {
+    "project_number": "354789351285",
+    "project_id": "booming-post-513115-a7",
+    "storage_bucket": "booming-post-513115-a7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:354789351285:android:b07a937ce1097feff93d3c",
+        "android_client_info": {
+          "package_name": "com.aistudio.stormvault.k7m2px"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "354789351285-l3c982h6c91tbm5tcvi1jb4m35t5hh8u.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.stormvault.k7m2px",
+            "certificate_hash": "a64e85e70626793e65272024ac5d5673cd2bfef4"
+          }
+        },
+        {
+          "client_id": "354789351285-uv53kkptm1sa8nnh8b8kckfvipf76c26.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBfBFL0XPy0wQZ0ccZw4pfw6Lhr9CNMdG8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "354789351285-uv53kkptm1sa8nnh8b8kckfvipf76c26.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:354789351285:android:665550911ccfe727f93d3c",
+        "android_client_info": {
+          "package_name": "com.angleriq.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "354789351285-0efp8ph43p8ifr7ojha3hteqfcabetk8.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.angleriq.app",
+            "certificate_hash": "330c9d91fd98c5d7aafbd14c03c1a17645759c25"
+          }
+        },
+        {
+          "client_id": "354789351285-stbiq08k9p3ghdk8mn7tcbaol5s00bh5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.angleriq.app",
+            "certificate_hash": "46bf03e4c9ee2f6d6b1cddbf0610f1ce32059de1"
+          }
+        },
+        {
+          "client_id": "354789351285-uv53kkptm1sa8nnh8b8kckfvipf76c26.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBfBFL0XPy0wQZ0ccZw4pfw6Lhr9CNMdG8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "354789351285-uv53kkptm1sa8nnh8b8kckfvipf76c26.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:354789351285:android:4abbe79e20c30f13f93d3c",
+        "android_client_info": {
+          "package_name": "com.driftline.fishing"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "354789351285-0qgce2sekchj6t2h7dkng0a1pnofjch3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.driftline.fishing",
+            "certificate_hash": "c48a95a3b2d61e2fd3b03e8ac85c46e0dd7dfe62"
+          }
+        },
+        {
+          "client_id": "354789351285-uv53kkptm1sa8nnh8b8kckfvipf76c26.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBfBFL0XPy0wQZ0ccZw4pfw6Lhr9CNMdG8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "354789351285-uv53kkptm1sa8nnh8b8kckfvipf76c26.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:354789351285:android:d1b8d4d2c145ab5cf93d3c",
+        "android_client_info": {
+          "package_name": "com.example.castline"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "354789351285-7geg5el33dt8hmr82n0b5rcvfj3oi3lg.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.castline",
+            "certificate_hash": "5e1936c54f6236cd1cf2f7350b5faef92a517c83"
+          }
+        },
+        {
+          "client_id": "354789351285-9avigi56rhqnla4lk73dubuhlttn2jfq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.castline",
+            "certificate_hash": "330c9d91fd98c5d7aafbd14c03c1a17645759c25"
+          }
+        },
+        {
+          "client_id": "354789351285-uv53kkptm1sa8nnh8b8kckfvipf76c26.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBfBFL0XPy0wQZ0ccZw4pfw6Lhr9CNMdG8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "354789351285-uv53kkptm1sa8nnh8b8kckfvipf76c26.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

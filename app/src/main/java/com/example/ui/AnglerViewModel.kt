@@ -539,6 +539,7 @@ class AnglerViewModel(
   }
 
   fun processPendingFishScans(context: Context = appContext) {
+    if (!canAccessFeature(ProFeature.AI_GUIDE_AND_VISION)) return
     if (isProcessingPendingScans) return
     val queued = offlineManager.pendingScans.value
     if (queued.isEmpty()) return
@@ -548,83 +549,86 @@ class AnglerViewModel(
     }
     viewModelScope.launch {
       isProcessingPendingScans = true
-      var identifiedCount = 0
-      val speciesNames = fishSpecies.value.map { it.commonName }
-      val pastCatches = (catchesState.value as? UiState.Success)?.data.orEmpty()
-      val historySummary = buildFishingHistorySummary(pastCatches, _mapFocusTarget.value.label)
+      try {
+        var identifiedCount = 0
+        val speciesNames = fishSpecies.value.map { it.commonName }
+        val pastCatches = (catchesState.value as? UiState.Success)?.data.orEmpty()
+        val historySummary = buildFishingHistorySummary(pastCatches, _mapFocusTarget.value.label)
 
-      for (scan in queued) {
-        if (!offlineManager.checkOnlineNow()) break
-        offlineManager.updatePendingScanStatus(scan.id, "IDENTIFYING")
-        val fileUri = Uri.fromFile(java.io.File(scan.localPhotoPath))
-        val localSpecies =
-          offlineManager
-            .findBestMatchingPack(scan.locationLabel, scan.latitude, scan.longitude)
-            ?.intel
-            ?.species
-            ?.map { it.speciesName }
-            .orEmpty()
+        for (scan in queued) {
+          if (!offlineManager.checkOnlineNow()) break
+          offlineManager.updatePendingScanStatus(scan.id, "IDENTIFYING")
+          val fileUri = Uri.fromFile(java.io.File(scan.localPhotoPath))
+          val localSpecies =
+            offlineManager
+              .findBestMatchingPack(scan.locationLabel, scan.latitude, scan.longitude)
+              ?.intel
+              ?.species
+              ?.map { it.speciesName }
+              .orEmpty()
 
-        val result =
-          visionRepository.identifyFishFromUri(
-            context = context,
-            photoUri = fileUri,
-            knownSpeciesHint = speciesNames,
-            visionContext =
-              FishVisionContext(
-                locationLabel = scan.locationLabel,
-                latitude = scan.latitude,
-                longitude = scan.longitude,
-                localSpeciesHint = localSpecies,
-                weatherSummary = scan.weatherSummary,
-                fishingHistorySummary = historySummary,
-              ),
-          )
-        result.fold(
-          onSuccess = { id ->
-            val matched =
-              if (!id.isFishDetected) {
-                null
-              } else {
-                fishSpecies.value.firstOrNull {
-                  it.commonName.equals(id.speciesName, ignoreCase = true)
-                }
-                  ?: fishSpecies.value.firstOrNull {
-                    it.commonName.contains(id.speciesName, ignoreCase = true) ||
-                      id.speciesName.contains(it.commonName, ignoreCase = true)
-                  }
-              }
-            if (id.isFishDetected) {
-              val scanItem =
-                FishScanHistoryItem(
-                  id = "${System.currentTimeMillis()}_${id.speciesName}",
-                  photoUri = fileUri,
-                  result = id,
-                  matchedDatabaseSpecies = matched,
+          val result =
+            visionRepository.identifyFishFromUri(
+              context = context,
+              photoUri = fileUri,
+              knownSpeciesHint = speciesNames,
+              visionContext =
+                FishVisionContext(
                   locationLabel = scan.locationLabel,
-                  scannedAtMillis = scan.capturedAtMillis,
-                )
-              _fishScanHistory.value =
-                (listOf(scanItem) + _fishScanHistory.value.filterNot { it.photoUri == fileUri }).take(10)
-              _fishIdState.value = FishIdUiState.Identified(id, matched, fileUri)
-            }
-            offlineManager.removePendingScan(scan.id, deletePhotoFile = false)
-            identifiedCount++
-          },
-          onFailure = { err ->
-            offlineManager.updatePendingScanStatus(
-              scan.id,
-              "FAILED",
-              err.localizedMessage ?: "Retry when signal strengthens.",
+                  latitude = scan.latitude,
+                  longitude = scan.longitude,
+                  localSpeciesHint = localSpecies,
+                  weatherSummary = scan.weatherSummary,
+                  fishingHistorySummary = historySummary,
+                ),
             )
-          },
-        )
+          result.fold(
+            onSuccess = { id ->
+              val matched =
+                if (!id.isFishDetected) {
+                  null
+                } else {
+                  fishSpecies.value.firstOrNull {
+                    it.commonName.equals(id.speciesName, ignoreCase = true)
+                  }
+                    ?: fishSpecies.value.firstOrNull {
+                      it.commonName.contains(id.speciesName, ignoreCase = true) ||
+                        id.speciesName.contains(it.commonName, ignoreCase = true)
+                    }
+                }
+              if (id.isFishDetected) {
+                val scanItem =
+                  FishScanHistoryItem(
+                    id = "${System.currentTimeMillis()}_${id.speciesName}",
+                    photoUri = fileUri,
+                    result = id,
+                    matchedDatabaseSpecies = matched,
+                    locationLabel = scan.locationLabel,
+                    scannedAtMillis = scan.capturedAtMillis,
+                  )
+                _fishScanHistory.value =
+                  (listOf(scanItem) + _fishScanHistory.value.filterNot { it.photoUri == fileUri }).take(10)
+                _fishIdState.value = FishIdUiState.Identified(id, matched, fileUri)
+              }
+              offlineManager.removePendingScan(scan.id, deletePhotoFile = false)
+              identifiedCount++
+            },
+            onFailure = { err ->
+              offlineManager.updatePendingScanStatus(
+                scan.id,
+                "FAILED",
+                err.localizedMessage ?: "Retry when signal strengthens.",
+              )
+            },
+          )
+        }
+        if (identifiedCount > 0) {
+          _statusBanner.value =
+            "Back online — AI identified $identifiedCount queued offline fish photo(s)!"
+        }
+      } finally {
+        isProcessingPendingScans = false
       }
-      if (identifiedCount > 0) {
-        _statusBanner.value =
-          "Back online — AI identified $identifiedCount queued offline fish photo(s)!"
-      }
-      isProcessingPendingScans = false
     }
   }
 
@@ -672,10 +676,13 @@ class AnglerViewModel(
     billingManager.restorePurchases()
   }
 
+  fun refreshBillingOnResume() {
+    billingManager.refreshEntitlementsOnResume()
+  }
+
   override fun onCleared() {
     super.onCleared()
     tripPackDownloadJob?.cancel()
-    billingManager.destroy()
     sonarManager.destroy()
     offlineManager.close()
   }
@@ -791,6 +798,11 @@ class AnglerViewModel(
       .toUiStateFlow("Failed to load community catches")
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
+  val blockedUserIds: StateFlow<Set<String>> =
+    repository
+      .observeBlockedUserIds(currentUserId)
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptySet())
+
   val analytics: StateFlow<PersonalAnalytics> =
     combine(catchesState, waypointsState) { catchRes, wpRes ->
         val catches = (catchRes as? UiState.Success)?.data.orEmpty()
@@ -800,6 +812,7 @@ class AnglerViewModel(
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), PersonalAnalytics())
 
   init {
+    billingManager.setUserUid(if (isSignedIn) currentUserId else null)
     // Zero-stall cold start: hydrate offline packs/cache on IO while Offline Vector renders immediately (<0.2s)
     viewModelScope.launch {
       offlineManager.hydrateFromDisk()
@@ -842,6 +855,10 @@ class AnglerViewModel(
   fun selectPlanDay(dayOffset: Int) {
     val maxDay = (_weather.value.dailyForecasts.lastIndex).coerceAtLeast(9)
     val clamped = dayOffset.coerceIn(0, maxDay)
+    if (clamped >= 3 && !canAccessFeature(ProFeature.EXTENDED_10_DAY_PLANNER)) {
+      openProPaywall(ProFeature.EXTENDED_10_DAY_PLANNER)
+      return
+    }
     _selectedPlanDayIndex.value = clamped
     if (isUsingPresetChart) {
       _waterBodyIntelState.value =
@@ -1205,6 +1222,10 @@ class AnglerViewModel(
   }
 
   fun identifyFishPhoto(context: Context, uri: Uri) {
+    if (!canAccessFeature(ProFeature.AI_GUIDE_AND_VISION)) {
+      openProPaywall(ProFeature.AI_GUIDE_AND_VISION)
+      return
+    }
     viewModelScope.launch {
       val speciesNames = fishSpecies.value.map { it.commonName }
       val focus = _mapFocusTarget.value
@@ -1394,6 +1415,7 @@ class AnglerViewModel(
     record: CatchRecord,
     pickedPhotoUri: Uri?,
     fuzzCommunityCoords: Boolean,
+    onError: (String) -> Unit = {},
     onDone: () -> Unit,
   ) {
     viewModelScope.launch {
@@ -1422,7 +1444,11 @@ class AnglerViewModel(
           }
           onDone()
         },
-        onFailure = { e -> _actionError.value = e.localizedMessage ?: "Could not save catch." },
+        onFailure = { e ->
+          val msg = e.localizedMessage ?: "Could not save catch."
+          _actionError.value = msg
+          onError(msg)
+        },
       )
     }
   }
@@ -1597,7 +1623,11 @@ class AnglerViewModel(
     }
   }
 
+  private val processedTripPayloads = mutableSetOf<String>()
+
   fun importDesktopTripPlan(context: Context, payloadOrLink: String) {
+    val key = payloadOrLink.trim()
+    if (key.isBlank() || !processedTripPayloads.add(key)) return
     viewModelScope.launch {
       try {
         val raw = payloadOrLink.trim()
@@ -1636,11 +1666,11 @@ class AnglerViewModel(
         var firstLon: Double? = obj.optDouble("targetLon").takeIf { !it.isNaN() }
         val localOnly = _isLocationPrivate.value
 
-        for (i in 0 until spotsArr.length()) {
+        for (i in 0 until spotsArr.length().coerceAtMost(50)) {
           val s = spotsArr.optJSONObject(i) ?: continue
           val lat = s.optDouble("lat")
           val lon = s.optDouble("lon")
-          if (lat.isNaN() || lon.isNaN()) continue
+          if (lat.isNaN() || lon.isNaN() || lat !in -90.0..90.0 || lon !in -180.0..180.0) continue
           if (firstLat == null) firstLat = lat
           if (firstLon == null) firstLon = lon
           val category = s.optString("category", "Spot")
@@ -1764,6 +1794,53 @@ class AnglerViewModel(
       repository.deleteCommunityPost(postId).onFailure { e ->
         _actionError.value = e.localizedMessage ?: "Could not remove community post."
       }
+    }
+  }
+
+  fun blockUser(blockedUid: String) {
+    viewModelScope.launch {
+      repository.blockUser(blockedUid).fold(
+        onSuccess = { _statusBanner.value = "User blocked. Their posts are now hidden." },
+        onFailure = { e -> _actionError.value = e.localizedMessage ?: "Could not block user." },
+      )
+    }
+  }
+
+  fun reportContent(
+    targetType: String,
+    targetId: String,
+    targetAuthorId: String? = null,
+    reason: String,
+  ) {
+    viewModelScope.launch {
+      repository.reportContent(targetType, targetId, targetAuthorId, reason).fold(
+        onSuccess = { _statusBanner.value = "Report submitted for review. Thank you." },
+        onFailure = { e -> _actionError.value = e.localizedMessage ?: "Could not submit report." },
+      )
+    }
+  }
+
+  fun deleteAccountAndData(
+    onDeleted: () -> Unit,
+    onRequireReauth: () -> Unit,
+  ) {
+    viewModelScope.launch {
+      repository.deleteAccountAndCloudData().fold(
+        onSuccess = {
+          _statusBanner.value = "Your account and cloud data have been deleted."
+          onDeleted()
+        },
+        onFailure = { e ->
+          val msg = e.localizedMessage ?: ""
+          if (msg.contains("recent", ignoreCase = true) ||
+            e is com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
+          ) {
+            onRequireReauth()
+          } else {
+            _actionError.value = msg.ifBlank { "Could not delete account right now." }
+          }
+        },
+      )
     }
   }
 
@@ -2353,7 +2430,7 @@ class AnglerViewModel(
           repository = AnglerRepository(firestore, localDb),
           visionRepository = FishVisionRepository(),
           guideAiRepository = FishingGuideAiRepository(),
-          billingManager = BillingManager(app),
+          billingManager = BillingManager.getInstance(app),
           sonarManager = SonarEquipmentManager(app.applicationContext),
           offlineManager = OfflineTripPackManager(app.applicationContext),
           currentUserId = currentUserId,

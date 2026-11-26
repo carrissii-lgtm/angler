@@ -16,6 +16,7 @@ import com.example.data.local.toLocalEntity
 import com.example.data.remote.CatchRecord
 import com.example.data.remote.CommunityCatchPost
 import com.example.data.remote.GuideTrip
+import com.example.data.remote.NwsWeatherService
 import com.example.data.remote.OpenMeteoClient
 import com.example.data.remote.OperationType
 import com.example.data.remote.SolunarCalculator
@@ -135,15 +136,29 @@ class AnglerRepository(
     } else {
       db.collection("community_catches")
         .whereEqualTo("visibility", "public")
+        .limit(50)
         .snapshots()
         .map { snapshot ->
-          snapshot
-            .toObjects(
-              CommunityCatchPost::class.java,
-              DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
-            )
+          snapshot.documents
+            .mapNotNull { doc ->
+              runCatching {
+                doc.toObject(
+                  CommunityCatchPost::class.java,
+                  DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                )
+              }.getOrNull()
+            }
             .sortedByDescending { it.caughtAtMillis }
         }
+    }
+
+  fun observeBlockedUserIds(userId: String): Flow<Set<String>> =
+    if (isLocalMode(userId)) {
+      flowOf(emptySet())
+    } else {
+      db.collection("users").document(userId).collection("blocked")
+        .snapshots()
+        .map { snapshot -> snapshot.documents.map { it.id }.toSet() }
     }
 
   suspend fun addCatch(
@@ -278,7 +293,7 @@ class AnglerRepository(
         "fuzzedLat" to fuzzedLat,
         "fuzzedLon" to fuzzedLon,
         "coordinateFuzzed" to true,
-        "verifiedCatch" to (record.localPhotoPath != null),
+        "verifiedCatch" to false,
         "rod" to record.rod.trim().take(80),
         "reel" to record.reel.trim().take(80),
         "line" to record.line.trim().take(80),
@@ -607,25 +622,115 @@ class AnglerRepository(
     return try {
       val uid = requireUserId()
       require(post.id.isNotBlank())
-      val alreadyLiked = uid in post.likedBy
-      val updatedLikedBy =
-        if (alreadyLiked) post.likedBy.filterNot { it == uid }
-        else (post.likedBy + uid).distinct().take(500)
-      val updatedCount = updatedLikedBy.size.toLong()
-      db.document(path)
-        .update(
+      val docRef = db.document(path)
+      db.runTransaction { tx ->
+        val snap = tx.get(docRef)
+        @Suppress("UNCHECKED_CAST")
+        val currentLikedBy = (snap.get("likedBy") as? List<*>)?.filterIsInstance<String>().orEmpty()
+        val alreadyLiked = uid in currentLikedBy
+        val updatedLikedBy =
+          if (alreadyLiked) currentLikedBy.filterNot { it == uid }
+          else (currentLikedBy + uid).distinct().take(500)
+        tx.update(
+          docRef,
           mapOf(
-            "likesCount" to updatedCount,
+            "likesCount" to updatedLikedBy.size.toLong(),
             "likedBy" to updatedLikedBy,
             "updatedAt" to FieldValue.serverTimestamp(),
-          )
+          ),
         )
-        .await()
+      }.await()
       Result.success(Unit)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
       handleFirestoreError(e, OperationType.UPDATE, path)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun blockUser(blockedUid: String): Result<Unit> {
+    return try {
+      val uid = requireUserId()
+      require(blockedUid.isNotBlank() && blockedUid != uid)
+      db.collection("users").document(uid).collection("blocked").document(blockedUid)
+        .set(mapOf("blockedAt" to FieldValue.serverTimestamp()))
+        .await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, "users/blocked/$blockedUid")
+      Result.failure(e)
+    }
+  }
+
+  suspend fun reportContent(
+    targetType: String,
+    targetId: String,
+    targetAuthorId: String? = null,
+    reason: String,
+  ): Result<Unit> {
+    return try {
+      val uid = requireUserId()
+      require(targetId.isNotBlank())
+      val payload =
+        buildMap<String, Any> {
+          put("reporterId", uid)
+          put("targetType", targetType)
+          put("targetId", targetId.take(128))
+          if (!targetAuthorId.isNullOrBlank()) {
+            put("targetAuthorId", targetAuthorId.take(128))
+          }
+          put("reason", reason.trim().ifBlank { "Objectionable content" }.take(300))
+          put("createdAt", FieldValue.serverTimestamp())
+        }
+      db.collection("reports").document().set(payload).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.CREATE, "reports")
+      Result.failure(e)
+    }
+  }
+
+  suspend fun deleteAccountAndCloudData(): Result<Unit> {
+    return try {
+      val user = Firebase.auth.currentUser ?: return Result.failure(IllegalStateException("Not signed in"))
+      val uid = user.uid
+
+      // 1. Delete user's private subcollections
+      val subcollections = listOf("catches", "waypoints", "tackle", "guide_trips", "blocked")
+      for (sub in subcollections) {
+        val docs = db.collection("users").document(uid).collection(sub).get().await().documents
+        for (chunk in docs.chunked(400)) {
+          val batch = db.batch()
+          chunk.forEach { batch.delete(it.reference) }
+          batch.commit().await()
+        }
+      }
+
+      // 2. Delete user's public community posts
+      val posts =
+        db.collection("community_catches")
+          .whereEqualTo("visibility", "public")
+          .whereEqualTo("authorId", uid)
+          .get()
+          .await()
+          .documents
+      for (chunk in posts.chunked(400)) {
+        val batch = db.batch()
+        chunk.forEach { batch.delete(it.reference) }
+        batch.commit().await()
+      }
+
+      // 3. Delete Firebase Auth account (may throw FirebaseAuthRecentLoginRequiredException)
+      user.delete().await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
       Result.failure(e)
     }
   }
@@ -651,6 +756,7 @@ class AnglerRepository(
     longitude: Double,
   ): WeatherConditions {
     return try {
+      NwsWeatherService.fetchUsWeatherOrNull(locationLabel, latitude, longitude)?.let { return it }
       val response = OpenMeteoClient.api.getForecast(latitude = latitude, longitude = longitude)
       SolunarCalculator.fromApiResponse(locationLabel, response)
     } catch (e: CancellationException) {

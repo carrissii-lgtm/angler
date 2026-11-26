@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -53,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.data.billing.BillingPlanOption
 import com.example.data.billing.BillingUiState
 import com.example.data.billing.PaywallConfig
@@ -64,6 +68,19 @@ private tailrec fun Context.findActivityForBilling(): Activity? =
     is ContextWrapper -> baseContext.findActivityForBilling()
     else -> null
   }
+
+private fun openPlaySubscriptions(context: Context, sku: String? = null) {
+  val base = "https://play.google.com/store/account/subscriptions"
+  val uri =
+    if (!sku.isNullOrBlank()) {
+      Uri.parse("$base?sku=$sku&package=${context.packageName}")
+    } else {
+      Uri.parse("$base?package=${context.packageName}")
+    }
+  runCatching {
+    context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+  }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -125,11 +142,8 @@ fun ProPaywallSheet(
             )
             Text(
               text =
-                when {
-                  billingState.isPro -> billingState.activePlanLabel ?: "Pro Unlocked"
-                  billingState.paywallEnabled -> "Subscriptions & All-Time Lifetime Unlock"
-                  else -> "Currently Free • Billing & Paywall Ready"
-                },
+                if (billingState.isPro) billingState.activePlanLabel ?: "Pro Unlocked"
+                else "Subscriptions & All-Time Lifetime Unlock",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -324,16 +338,23 @@ fun ProPaywallSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
+                  if (!plan.autoRenewDisclosure.isNullOrBlank()) {
+                    Text(
+                      text = plan.autoRenewDisclosure,
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
                 }
                 Column(horizontalAlignment = Alignment.End) {
                   Text(
-                    text = plan.displayPrice,
+                    text = if (plan.isLiveFromPlayStore) plan.displayPrice else "Loading…",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.primary,
                   )
                   Text(
-                    text = if (plan.isLiveFromPlayStore) "Google Play" else "Planned SKU",
+                    text = if (plan.isLiveFromPlayStore) "Google Play" else "Store Sync",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
@@ -376,6 +397,7 @@ fun ProPaywallSheet(
 
       // Action Buttons
       if (!billingState.isPro && selectedPlan != null) {
+        val canCheckout = billingState.isStoreReady && selectedPlan.isLiveFromPlayStore
         Button(
           onClick = {
             val activity = context.findActivityForBilling()
@@ -383,6 +405,7 @@ fun ProPaywallSheet(
               onPurchasePlan(activity, selectedPlan)
             }
           },
+          enabled = canCheckout,
           shape = RoundedCornerShape(50),
           modifier =
             Modifier.fillMaxWidth()
@@ -391,10 +414,12 @@ fun ProPaywallSheet(
         ) {
           Text(
             text =
-              if (selectedPlan.isSubscription) {
-                "Subscribe • ${selectedPlan.displayPrice} via Google Play"
-              } else {
-                "Unlock Forever • ${selectedPlan.displayPrice} One-Time"
+              when {
+                !canCheckout -> "Waiting for Google Play pricing…"
+                selectedPlan.isSubscription ->
+                  "Subscribe • ${selectedPlan.displayPrice} via Google Play"
+                else ->
+                  "Unlock Forever • ${selectedPlan.displayPrice} One-Time"
               },
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
@@ -412,6 +437,16 @@ fun ProPaywallSheet(
         Text("Restore Google Play Purchases")
       }
 
+      OutlinedButton(
+        onClick = { openPlaySubscriptions(context, selectedPlan?.takeIf { it.isSubscription }?.productId) },
+        shape = RoundedCornerShape(50),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("pro_manage_subscriptions_button"),
+      ) {
+        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.size(8.dp))
+        Text("Manage or Cancel Subscription in Google Play")
+      }
+
       // Policy transparency note
       Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -425,86 +460,81 @@ fun ProPaywallSheet(
         )
         Text(
           text =
-            "Processed securely through Google Play Billing (required for Android digital subscriptions & lifetime unlocks). Manage or cancel anytime in Google Play.",
+            "Subscriptions renew automatically until canceled. Manage or cancel anytime in Google Play > Subscriptions.",
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
 
-      // Collapsible Paywall Gate Control (lets owner preview & flip the paywall ON/OFF)
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clickable { showGateControls = !showGateControls }
-                .testTag("paywall_gate_controls_toggle"),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
+      if (BuildConfig.DEBUG) {
+        // Collapsible Paywall Gate Control (debug builds only)
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceContainerLowest,
+          shape = RoundedCornerShape(14.dp),
+          border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Icon(
-                Icons.Rounded.Tune,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-              )
-              Text(
-                text = "Paywall Gate Controls",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-              )
-            }
-            Text(
-              text = if (billingState.paywallEnabled) "WALL ON" else "FREE MODE",
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.ExtraBold,
-              color =
-                if (billingState.paywallEnabled) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.primary,
-            )
-          }
-
-          if (showGateControls) {
-            Row(
-              modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+              modifier =
+                Modifier.fillMaxWidth()
+                  .heightIn(min = 48.dp)
+                  .clickable { showGateControls = !showGateControls }
+                  .testTag("paywall_gate_controls_toggle"),
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = "Enforce Pro Paywall Wall",
-                  style = MaterialTheme.typography.bodyMedium,
-                  fontWeight = FontWeight.SemiBold,
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(
+                  Icons.Rounded.Tune,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(18.dp),
                 )
                 Text(
-                  text =
-                    "Turn ON to preview how Pro tools lock behind this upgrade sheet. Default is OFF so everything stays free until you launch paid plans.",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  text = "Paywall Gate Controls (Debug)",
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.Bold,
                 )
               }
-              Switch(
-                checked = billingState.paywallEnabled,
-                onCheckedChange = onTogglePaywallGate,
-                modifier = Modifier.testTag("paywall_enforce_switch"),
+              Text(
+                text = if (billingState.paywallEnabled) "WALL ON" else "FREE MODE",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color =
+                  if (billingState.paywallEnabled) MaterialTheme.colorScheme.error
+                  else MaterialTheme.colorScheme.primary,
               )
             }
-            Text(
-              text =
-                "Play Console SKUs: ${PaywallConfig.PRODUCT_PRO_ANNUAL} (SUBS), ${PaywallConfig.PRODUCT_PRO_MONTHLY} (SUBS), ${PaywallConfig.PRODUCT_PRO_LIFETIME} (INAPP)",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+
+            if (showGateControls) {
+              Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = "Enforce Pro Paywall Wall",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                  Text(
+                    text = "Debug-only toggle to preview Pro vs Free flows.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                Switch(
+                  checked = billingState.paywallEnabled,
+                  onCheckedChange = onTogglePaywallGate,
+                  modifier = Modifier.testTag("paywall_enforce_switch"),
+                )
+              }
+            }
           }
         }
       }

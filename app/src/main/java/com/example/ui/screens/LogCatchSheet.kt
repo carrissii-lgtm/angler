@@ -255,8 +255,8 @@ fun LogCatchDialog(
     if (preFill?.latitude == null || preFill.longitude == null) {
       val gps = viewModel.resolveGpsCoordinates(context)
       if (gps != null) {
-        latText = String.format("%.5f", gps.first)
-        lonText = String.format("%.5f", gps.second)
+        latText = String.format(java.util.Locale.US, "%.5f", gps.first)
+        lonText = String.format(java.util.Locale.US, "%.5f", gps.second)
       }
     }
   }
@@ -266,8 +266,8 @@ fun LogCatchDialog(
     val identified = fishIdState as? FishIdUiState.Identified ?: return@LaunchedEffect
     if (identified.photoUri == pickedPhotoUri) {
       speciesName = identified.matchedDatabaseSpecies?.commonName ?: identified.result.speciesName
-      identified.result.estimatedLengthIn?.let { lengthText = String.format("%.1f", it) }
-      identified.result.estimatedWeightLbs?.let { weightText = String.format("%.1f", it) }
+      identified.result.estimatedLengthIn?.let { lengthText = String.format(java.util.Locale.US, "%.1f", it) }
+      identified.result.estimatedWeightLbs?.let { weightText = String.format(java.util.Locale.US, "%.1f", it) }
       if (identified.result.detectedLure.isNotBlank()) {
         lure = identified.result.detectedLure
       }
@@ -772,6 +772,8 @@ fun LogCatchDialog(
               )
             }
             if (pickedPhotoUri != null) {
+              val hasVisionAccess =
+                viewModel.canAccessFeature(com.example.data.billing.ProFeature.AI_GUIDE_AND_VISION)
               FilledTonalButton(
                 onClick = { pickedPhotoUri?.let { viewModel.identifyFishPhoto(context, it) } },
                 enabled = fishIdState !is FishIdUiState.Identifying,
@@ -784,7 +786,10 @@ fun LogCatchDialog(
                   Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(6.dp))
-                Text("1-Tap AI Vision Scan (Species & Weight)")
+                Text(
+                  if (hasVisionAccess) "1-Tap AI Vision Scan (Species & Weight)"
+                  else "AI Vision Scan (Pro)"
+                )
               }
             }
             if (fishIdState is FishIdUiState.Error) {
@@ -1029,11 +1034,11 @@ fun LogCatchDialog(
             val record =
               CatchRecord(
                 speciesName = speciesName.trim(),
-                weightLbs = weightText.toDoubleOrNull(),
-                lengthIn = lengthText.toDoubleOrNull(),
+                weightLbs = weightText.replace(',', '.').toDoubleOrNull(),
+                lengthIn = lengthText.replace(',', '.').toDoubleOrNull(),
                 locationName = locationName.trim(),
-                latitude = latText.toDoubleOrNull(),
-                longitude = lonText.toDoubleOrNull(),
+                latitude = latText.replace(',', '.').toDoubleOrNull(),
+                longitude = lonText.replace(',', '.').toDoubleOrNull(),
                 mapChartId = preFill?.mapChartId ?: selectedChart.id,
                 relX = preFill?.relX ?: 0.5,
                 relY = preFill?.relY ?: 0.5,
@@ -1063,6 +1068,7 @@ fun LogCatchDialog(
               record = record,
               pickedPhotoUri = pickedPhotoUri,
               fuzzCommunityCoords = fuzzCoords || isLocationPrivate,
+              onError = { isSaving = false },
             ) {
               isSaving = false
               onDismiss()

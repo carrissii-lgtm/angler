@@ -686,6 +686,13 @@ fun VoiceGuideSection(
             )
           )
         },
+        onReportAnswer = {
+          viewModel.reportContent(
+            targetType = "ai_response",
+            targetId = turn.id,
+            reason = "User flagged AI guide response: ${turn.advice.headline}",
+          )
+        },
       )
     }
   }
@@ -700,6 +707,7 @@ private fun GuideTurnCard(
   onOpenMap: () -> Unit,
   onDirections: () -> Unit,
   onLogCatchWithAdvice: () -> Unit,
+  onReportAnswer: () -> Unit,
 ) {
   val advice = turn.advice
   Card(
@@ -907,6 +915,12 @@ private fun GuideTurnCard(
           Spacer(Modifier.width(4.dp))
           Text("Log")
         }
+      }
+      TextButton(
+        onClick = onReportAnswer,
+        modifier = Modifier.align(Alignment.End).testTag("guide_report_ai_btn"),
+      ) {
+        Text("Report AI Answer", style = MaterialTheme.typography.labelSmall)
       }
     }
   }

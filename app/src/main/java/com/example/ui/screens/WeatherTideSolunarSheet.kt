@@ -309,7 +309,7 @@ fun WeatherTideSolunarSheet(
           icon = Icons.Rounded.Air,
           label = "Wind & Gusts",
           primary = "${activeWindMph.roundToInt()} mph $activeWindDir",
-          secondary = "Gusts ${activeGustsMph.roundToInt()} mph • Wave ${weather.waveHeightFt} ft",
+          secondary = "Gusts ${activeGustsMph.roundToInt()} mph • Est. Chop ~${weather.waveHeightFt} ft",
           modifier = Modifier.weight(1f),
         )
         DashboardMetricTile(
@@ -348,7 +348,7 @@ fun WeatherTideSolunarSheet(
                 modifier = Modifier.size(18.dp),
               )
               Text(
-                text = "24-Hour Tide Curve",
+                text = "24-Hour Tide Curve (Est.)",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
               )

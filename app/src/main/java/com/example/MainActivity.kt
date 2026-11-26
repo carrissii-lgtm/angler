@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -180,7 +181,9 @@ class MainActivity : ComponentActivity() {
     setContent {
       val incomingTripUri =
         remember(intent?.dataString) {
-          intent?.data?.takeIf { it.scheme == "angleriq" && it.host == "trip" }?.toString()
+          val uri = intent?.data?.takeIf { it.scheme == "angleriq" && it.host == "trip" }?.toString()
+          if (uri != null) intent?.data = null
+          uri
         }
       CastlineTheme {
         AppNavigation(
@@ -241,8 +244,20 @@ private fun AnglerMainScaffold(
   onEnsureLaunchPermissions: ((Boolean) -> Unit) -> Unit,
 ) {
   val context = LocalContext.current
+  val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
   val scope = rememberCoroutineScope()
   val credentialManager = remember(context) { CredentialManager.create(context) }
+
+  DisposableEffect(lifecycleOwner, viewModel) {
+    val observer =
+      androidx.lifecycle.LifecycleEventObserver { _, event ->
+        if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+          viewModel.refreshBillingOnResume()
+        }
+      }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
 
   LaunchedEffect(incomingTripLink) {
     if (!incomingTripLink.isNullOrBlank()) {

@@ -41,6 +41,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 private const val TAG = "FishingGuideAI"
@@ -805,7 +806,7 @@ class FishingGuideAiRepository {
     val address =
       try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-          withTimeout(4_000L) {
+          withTimeoutOrNull(4_000L) {
             suspendCancellableCoroutine<Address?> { cont ->
               geocoder.getFromLocation(
                 lat,
@@ -883,7 +884,7 @@ class FishingGuideAiRepository {
     val geocoder = Geocoder(context, Locale.getDefault())
     return try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        withTimeout(4_000L) {
+        withTimeoutOrNull(4_000L) {
           suspendCancellableCoroutine { cont ->
             geocoder.getFromLocationName(
               place,

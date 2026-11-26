@@ -14,10 +14,13 @@ import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import com.example.BuildConfig
+import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,8 +37,7 @@ private const val OFFLINE_PRO_GRACE_MS = 30L * 24 * 60 * 60 * 1000 // 30 days of
 
 /**
  * Central monetization configuration.
- * Keep DEFAULT_PAYWALL_ENABLED = false while offering AnglerIQ free.
- * Flip to true (or toggle in the in-app Paywall Controls) when ready to enforce Pro gates.
+ * DEFAULT_PAYWALL_ENABLED is true for production release; debug builds may override via Dev Controls.
  */
 object PaywallConfig {
   const val DEFAULT_PAYWALL_ENABLED: Boolean = true
@@ -44,6 +46,9 @@ object PaywallConfig {
   const val PRODUCT_PRO_MONTHLY: String = "angleriq_pro_monthly"
   const val PRODUCT_PRO_ANNUAL: String = "angleriq_pro_annual"
   const val PRODUCT_PRO_LIFETIME: String = "angleriq_pro_lifetime"
+
+  val ALL_PRO_SKUS: Set<String> =
+    setOf(PRODUCT_PRO_MONTHLY, PRODUCT_PRO_ANNUAL, PRODUCT_PRO_LIFETIME)
 }
 
 enum class ProFeature(
@@ -63,8 +68,8 @@ enum class ProFeature(
     benefit = "Full 10-day barometric pressure, solunar peaks, river CFS & tide scrubber.",
   ),
   HAZARD_RADAR_ALERTS(
-    title = "Squall, Lightning & Compass Radar",
-    benefit = "Customizable storm perimeter alerts and live return-to-ramp magnetic compass.",
+    title = "Storm Watch & Return Compass",
+    benefit = "Customizable wind/weather perimeter banners and GPS return-to-ramp bearing.",
   ),
   DATA_EXPORT(
     title = "Vault CSV & JSON Exports",
@@ -86,6 +91,7 @@ data class BillingPlanOption(
   val badge: String?,
   val displayPrice: String,
   val periodSummary: String,
+  val autoRenewDisclosure: String?,
   val isSubscription: Boolean,
   val isLiveFromPlayStore: Boolean,
   val productDetails: ProductDetails? = null,
@@ -110,9 +116,10 @@ private fun defaultReferencePlans(): List<BillingPlanOption> =
     BillingPlanOption(
       productId = PaywallConfig.PRODUCT_PRO_ANNUAL,
       title = "Pro Annual",
-      badge = "BEST VALUE • SAVE 51%",
-      displayPrice = "$34.99",
-      periodSummary = "per year • billed annually via Google Play",
+      badge = "BEST VALUE",
+      displayPrice = "—",
+      periodSummary = "Annual subscription via Google Play",
+      autoRenewDisclosure = "Renews automatically every year until canceled. Cancel anytime in Google Play > Subscriptions.",
       isSubscription = true,
       isLiveFromPlayStore = false,
     ),
@@ -120,8 +127,9 @@ private fun defaultReferencePlans(): List<BillingPlanOption> =
       productId = PaywallConfig.PRODUCT_PRO_MONTHLY,
       title = "Pro Monthly",
       badge = null,
-      displayPrice = "$5.99",
-      periodSummary = "per month • cancel anytime in Google Play",
+      displayPrice = "—",
+      periodSummary = "Monthly subscription via Google Play",
+      autoRenewDisclosure = "Renews automatically every month until canceled. Cancel anytime in Google Play > Subscriptions.",
       isSubscription = true,
       isLiveFromPlayStore = false,
     ),
@@ -129,8 +137,9 @@ private fun defaultReferencePlans(): List<BillingPlanOption> =
       productId = PaywallConfig.PRODUCT_PRO_LIFETIME,
       title = "All-Time Lifetime Unlock",
       badge = "ONE-TIME PAYMENT",
-      displayPrice = "$89.99",
-      periodSummary = "pay once • unlock every Pro feature forever",
+      displayPrice = "—",
+      periodSummary = "Pay once • unlock every Pro feature forever",
+      autoRenewDisclosure = null,
       isSubscription = false,
       isLiveFromPlayStore = false,
     ),
@@ -141,17 +150,26 @@ class BillingManager(context: Context) {
   private val prefs = appContext.getSharedPreferences(PREFS_PAYWALL, Context.MODE_PRIVATE)
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+  private var pendingRestoreAnnounce = false
+  @Volatile private var currentObfuscatedAccountId: String? = null
+
   private fun hasValidOfflineProCache(): Boolean {
     if (!prefs.getBoolean(KEY_CACHED_IS_PRO, false)) return false
     val verifiedAt = prefs.getLong(KEY_CACHED_PRO_VERIFIED_AT, 0L)
-    return System.currentTimeMillis() - verifiedAt <= OFFLINE_PRO_GRACE_MS
+    if (verifiedAt <= 0L) return false
+    val now = System.currentTimeMillis()
+    // Reject negative elapsed time (clock rolled back) or expired 30-day grace window
+    return now >= verifiedAt && (now - verifiedAt) <= OFFLINE_PRO_GRACE_MS
   }
+
+  private fun initialPaywallEnabled(): Boolean =
+    if (BuildConfig.DEBUG) prefs.getBoolean(KEY_PAYWALL_ENABLED, PaywallConfig.DEFAULT_PAYWALL_ENABLED)
+    else PaywallConfig.DEFAULT_PAYWALL_ENABLED
 
   private val _state =
     MutableStateFlow(
       BillingUiState(
-        paywallEnabled =
-          prefs.getBoolean(KEY_PAYWALL_ENABLED, PaywallConfig.DEFAULT_PAYWALL_ENABLED),
+        paywallEnabled = initialPaywallEnabled(),
         isPro = hasValidOfflineProCache(),
         activePlanLabel =
           if (hasValidOfflineProCache()) prefs.getString(KEY_CACHED_PLAN_LABEL, "AnglerIQ Pro (Offline)")
@@ -163,22 +181,28 @@ class BillingManager(context: Context) {
   private val productDetailsById = mutableMapOf<String, ProductDetails>()
 
   private val purchasesUpdatedListener = PurchasesUpdatedListener { billingResult, purchases ->
-    when (billingResult.responseCode) {
-      BillingClient.BillingResponseCode.OK -> {
-        if (!purchases.isNullOrEmpty()) {
-          handlePurchases(purchases)
+    scope.launch {
+      when (billingResult.responseCode) {
+        BillingClient.BillingResponseCode.OK -> {
+          if (!purchases.isNullOrEmpty()) {
+            handlePurchases(purchases)
+          }
         }
-      }
-      BillingClient.BillingResponseCode.USER_CANCELED -> {
-        _state.update { it.copy(statusMessage = "Checkout canceled.", errorMessage = null) }
-      }
-      BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
-        restorePurchases()
-      }
-      else -> {
-        val msg = billingResult.debugMessage.ifBlank { "Google Play Billing returned code ${billingResult.responseCode}." }
-        Log.w(TAG, "Purchase error: $msg")
-        _state.update { it.copy(errorMessage = msg, statusMessage = null) }
+        BillingClient.BillingResponseCode.USER_CANCELED -> {
+          _state.update { it.copy(statusMessage = "Checkout canceled.", errorMessage = null) }
+        }
+        BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
+          restorePurchases()
+        }
+        else -> {
+          Log.w(TAG, "Purchase error (${billingResult.responseCode}): ${billingResult.debugMessage}")
+          _state.update {
+            it.copy(
+              errorMessage = "Unable to complete Google Play checkout right now. Please try again.",
+              statusMessage = null,
+            )
+          }
+        }
       }
     }
   }
@@ -189,23 +213,32 @@ class BillingManager(context: Context) {
       .enablePendingPurchases(
         PendingPurchasesParams.newBuilder()
           .enableOneTimeProducts()
-          .enablePrepaidPlans()
           .build()
       )
+      .enableAutoServiceReconnection()
       .build()
 
   init {
     connectAndLoad()
   }
 
+  fun setUserUid(uid: String?) {
+    currentObfuscatedAccountId =
+      uid?.takeIf { it.isNotBlank() }?.let { raw ->
+        val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
+        digest.joinToString("") { "%02x".format(it) }.take(64)
+      }
+  }
+
   fun setPaywallEnabled(enabled: Boolean) {
+    if (!BuildConfig.DEBUG) return
     prefs.edit().putBoolean(KEY_PAYWALL_ENABLED, enabled).apply()
     _state.update {
       it.copy(
         paywallEnabled = enabled,
         statusMessage =
           if (enabled) "Paywall gate enabled. Pro tools now prompt for upgrade."
-          else "Paywall gate disabled. All features are free and unlocked.",
+          else "Paywall gate disabled (Debug only).",
         errorMessage = null,
       )
     }
@@ -215,46 +248,73 @@ class BillingManager(context: Context) {
     _state.update { it.copy(statusMessage = null, errorMessage = null) }
   }
 
+  fun refreshEntitlementsOnResume() {
+    // Re-evaluate 30-day offline grace window in case process stayed alive past expiry
+    if (_state.value.isPro && !hasValidOfflineProCache() && !billingClient.isReady) {
+      _state.update { it.copy(isPro = false, activePlanLabel = null) }
+    }
+    if (billingClient.isReady) {
+      queryActivePurchases(announceIfNone = false)
+    } else if (!_state.value.isConnecting) {
+      connectAndLoad()
+    }
+  }
+
   fun connectAndLoad() {
     if (billingClient.isReady) {
       queryCatalogAndEntitlements()
       return
     }
+    if (_state.value.isConnecting) return
     _state.update { it.copy(isConnecting = true, errorMessage = null) }
     try {
       billingClient.startConnection(
         object : BillingClientStateListener {
           override fun onBillingSetupFinished(billingResult: BillingResult) {
-            if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-              _state.update { it.copy(isConnecting = false, isStoreReady = true) }
-              queryCatalogAndEntitlements()
-            } else {
-              Log.w(TAG, "Billing setup unavailable: ${billingResult.debugMessage}")
-              _state.update {
-                it.copy(
-                  isConnecting = false,
-                  isStoreReady = false,
-                )
+            scope.launch {
+              if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                _state.update { it.copy(isConnecting = false, isStoreReady = true) }
+                val announce = pendingRestoreAnnounce
+                pendingRestoreAnnounce = false
+                queryProductCatalog()
+                queryActivePurchases(announceIfNone = announce)
+              } else {
+                Log.w(TAG, "Billing setup unavailable (${billingResult.responseCode}): ${billingResult.debugMessage}")
+                val announce = pendingRestoreAnnounce
+                pendingRestoreAnnounce = false
+                _state.update {
+                  it.copy(
+                    isConnecting = false,
+                    isStoreReady = false,
+                    statusMessage =
+                      if (announce) "Google Play Store is unavailable on this device right now."
+                      else it.statusMessage,
+                  )
+                }
               }
             }
           }
 
           override fun onBillingServiceDisconnected() {
-            _state.update { it.copy(isStoreReady = false, isConnecting = false) }
+            scope.launch {
+              _state.update { it.copy(isStoreReady = false, isConnecting = false) }
+            }
           }
         }
       )
     } catch (e: Exception) {
       Log.w(TAG, "Failed to start BillingClient", e)
+      pendingRestoreAnnounce = false
       _state.update { it.copy(isConnecting = false, isStoreReady = false) }
     }
   }
 
   fun restorePurchases() {
     if (!billingClient.isReady) {
+      pendingRestoreAnnounce = true
       connectAndLoad()
       _state.update {
-        it.copy(statusMessage = "Connecting to Google Play to check your active purchases…")
+        it.copy(statusMessage = "Connecting to Google Play to check your active purchases…", errorMessage = null)
       }
       return
     }
@@ -266,18 +326,17 @@ class BillingManager(context: Context) {
       connectAndLoad()
       _state.update {
         it.copy(
-          errorMessage =
-            "Google Play Billing is not connected on this device. Install via Play Store testing track to complete live checkout."
+          errorMessage = "Google Play is not ready yet. Please try again in a moment."
         )
       }
       return
     }
     val details = plan.productDetails ?: productDetailsById[plan.productId]
-    if (details == null) {
+    if (details == null || !plan.isLiveFromPlayStore) {
+      Log.w(TAG, "Product details unavailable for ${plan.productId}")
       _state.update {
         it.copy(
-          errorMessage =
-            "Product '${plan.productId}' is not active in Google Play Console yet. Create this SKU in Play Console -> Monetize to enable live checkout."
+          errorMessage = "This plan is currently unavailable from Google Play. Please try again shortly."
         )
       }
       return
@@ -287,24 +346,26 @@ class BillingManager(context: Context) {
       BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details)
     if (plan.isSubscription) {
       val offerToken =
-        plan.offerToken ?: details.subscriptionOfferDetails?.firstOrNull()?.offerToken
+        plan.offerToken ?: selectSubscriptionOffer(details)?.offerToken
       if (offerToken.isNullOrBlank()) {
         _state.update {
-          it.copy(errorMessage = "No active Play Store base plan offer found for ${plan.title}.")
+          it.copy(errorMessage = "No active subscription offer found for ${plan.title}.")
         }
         return
       }
       productParamsBuilder.setOfferToken(offerToken)
     }
 
-    val flowParams =
+    val flowBuilder =
       BillingFlowParams.newBuilder()
         .setProductDetailsParamsList(listOf(productParamsBuilder.build()))
-        .build()
-    val result = billingClient.launchBillingFlow(activity, flowParams)
+    currentObfuscatedAccountId?.let { flowBuilder.setObfuscatedAccountId(it) }
+
+    val result = billingClient.launchBillingFlow(activity, flowBuilder.build())
     if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+      Log.w(TAG, "launchBillingFlow failed (${result.responseCode}): ${result.debugMessage}")
       _state.update {
-        it.copy(errorMessage = result.debugMessage.ifBlank { "Unable to open Google Play checkout." })
+        it.copy(errorMessage = "Unable to open Google Play checkout right now.")
       }
     }
   }
@@ -323,10 +384,12 @@ class BillingManager(context: Context) {
           .build()
       }
     val subParams = QueryProductDetailsParams.newBuilder().setProductList(subProducts).build()
-    billingClient.queryProductDetailsAsync(subParams) { result, detailsList ->
-      if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-        detailsList.forEach { d -> productDetailsById[d.productId] = d }
-        rebuildPlanOptions()
+    billingClient.queryProductDetailsAsync(subParams) { result, queryProductDetailsResult ->
+      scope.launch {
+        if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+          queryProductDetailsResult.productDetailsList.forEach { d -> productDetailsById[d.productId] = d }
+          rebuildPlanOptions()
+        }
       }
     }
 
@@ -338,23 +401,68 @@ class BillingManager(context: Context) {
           .build()
       )
     val inAppParams = QueryProductDetailsParams.newBuilder().setProductList(inAppProducts).build()
-    billingClient.queryProductDetailsAsync(inAppParams) { result, detailsList ->
-      if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-        detailsList.forEach { d -> productDetailsById[d.productId] = d }
-        rebuildPlanOptions()
+    billingClient.queryProductDetailsAsync(inAppParams) { result, queryProductDetailsResult ->
+      scope.launch {
+        if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+          queryProductDetailsResult.productDetailsList.forEach { d -> productDetailsById[d.productId] = d }
+          rebuildPlanOptions()
+        }
       }
     }
   }
 
+  private fun selectSubscriptionOffer(details: ProductDetails): ProductDetails.SubscriptionOfferDetails? {
+    val offers = details.subscriptionOfferDetails ?: return null
+    // Prefer standard base-plan offer (offerId == null) unless a specific promo offer is selected
+    return offers.firstOrNull { it.offerId == null } ?: offers.firstOrNull()
+  }
+
   private fun rebuildPlanOptions() {
+    val monthlyDetails = productDetailsById[PaywallConfig.PRODUCT_PRO_MONTHLY]
+    val annualDetails = productDetailsById[PaywallConfig.PRODUCT_PRO_ANNUAL]
+    val monthlyMicros =
+      monthlyDetails?.let { selectSubscriptionOffer(it)?.pricingPhases?.pricingPhaseList?.lastOrNull()?.priceAmountMicros }
+    val annualMicros =
+      annualDetails?.let { selectSubscriptionOffer(it)?.pricingPhases?.pricingPhaseList?.lastOrNull()?.priceAmountMicros }
+
+    val savingsPercent: Int? =
+      if (monthlyMicros != null && annualMicros != null && monthlyMicros > 0L) {
+        val yearlyAtMonthly = monthlyMicros * 12L
+        if (yearlyAtMonthly > annualMicros) {
+          (((yearlyAtMonthly - annualMicros) * 100.0) / yearlyAtMonthly).toInt().coerceIn(1, 95)
+        } else null
+      } else null
+
     val updated =
       defaultReferencePlans().map { ref ->
         val live = productDetailsById[ref.productId] ?: return@map ref
         if (ref.isSubscription) {
-          val offer = live.subscriptionOfferDetails?.firstOrNull()
-          val phase = offer?.pricingPhases?.pricingPhaseList?.lastOrNull()
+          val offer = selectSubscriptionOffer(live)
+          val phases = offer?.pricingPhases?.pricingPhaseList.orEmpty()
+          val recurringPhase = phases.lastOrNull()
+          val introPhase = if (phases.size > 1) phases.firstOrNull() else null
+          val price = recurringPhase?.formattedPrice ?: ref.displayPrice
+          val periodWord =
+            when (recurringPhase?.billingPeriod) {
+              "P1Y" -> "year"
+              "P1M" -> "month"
+              "P1W" -> "week"
+              else -> if (ref.productId == PaywallConfig.PRODUCT_PRO_ANNUAL) "year" else "month"
+            }
+          val introPrefix =
+            if (introPhase != null && introPhase.priceAmountMicros == 0L) {
+              "Includes free trial, then "
+            } else ""
+          val computedBadge =
+            if (ref.productId == PaywallConfig.PRODUCT_PRO_ANNUAL && savingsPercent != null) {
+              "BEST VALUE • SAVE $savingsPercent%"
+            } else ref.badge
           ref.copy(
-            displayPrice = phase?.formattedPrice ?: ref.displayPrice,
+            badge = computedBadge,
+            displayPrice = price,
+            periodSummary = "${introPrefix}$price / $periodWord • billed via Google Play",
+            autoRenewDisclosure =
+              "Renews automatically every $periodWord at $price until canceled. Cancel anytime in Google Play > Subscriptions.",
             isLiveFromPlayStore = true,
             productDetails = live,
             offerToken = offer?.offerToken,
@@ -386,15 +494,28 @@ class BillingManager(context: Context) {
     fun finalizeRestore() {
       completedCalls += 1
       if (completedCalls < 2) return
+      val allReturned = (foundSubs + foundInApp).filter { p ->
+        p.products.any { it in PaywallConfig.ALL_PRO_SKUS }
+      }
       val allPurchased =
-        (foundSubs + foundInApp).filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+        allReturned.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+      val hasPending =
+        allReturned.any { it.purchaseState == Purchase.PurchaseState.PENDING }
+
       if (allPurchased.isNotEmpty()) {
         handlePurchases(allPurchased)
+      } else if (hasPending) {
+        _state.update {
+          it.copy(
+            statusMessage = "Your Google Play purchase is pending payment confirmation.",
+            errorMessage = null,
+          )
+        }
       } else if (subsOk && inAppOk) {
-        // Only revoke Pro when Google Play explicitly confirmed OK for both queries and found nothing.
         prefs.edit()
           .putBoolean(KEY_CACHED_IS_PRO, false)
           .remove(KEY_CACHED_PLAN_LABEL)
+          .remove(KEY_CACHED_PRO_VERIFIED_AT)
           .apply()
         _state.update {
           it.copy(
@@ -415,26 +536,55 @@ class BillingManager(context: Context) {
     }
 
     billingClient.queryPurchasesAsync(subParams) { res, list ->
-      if (res.responseCode == BillingClient.BillingResponseCode.OK) {
-        subsOk = true
-        foundSubs = list
+      scope.launch {
+        if (res.responseCode == BillingClient.BillingResponseCode.OK) {
+          subsOk = true
+          foundSubs = list
+        }
+        finalizeRestore()
       }
-      finalizeRestore()
     }
     billingClient.queryPurchasesAsync(inAppParams) { res, list ->
-      if (res.responseCode == BillingClient.BillingResponseCode.OK) {
-        inAppOk = true
-        foundInApp = list
+      scope.launch {
+        if (res.responseCode == BillingClient.BillingResponseCode.OK) {
+          inAppOk = true
+          foundInApp = list
+        }
+        finalizeRestore()
       }
-      finalizeRestore()
+    }
+  }
+
+  private fun acknowledgeWithRetry(purchase: Purchase, attempt: Int = 0) {
+    val ackParams =
+      AcknowledgePurchaseParams.newBuilder()
+        .setPurchaseToken(purchase.purchaseToken)
+        .build()
+    billingClient.acknowledgePurchase(ackParams) { ackResult ->
+      if (ackResult.responseCode == BillingClient.BillingResponseCode.OK) return@acknowledgePurchase
+      Log.w(TAG, "Acknowledge attempt $attempt failed (${ackResult.responseCode}): ${ackResult.debugMessage}")
+      val retryable =
+        ackResult.responseCode in setOf(
+          BillingClient.BillingResponseCode.SERVICE_DISCONNECTED,
+          BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE,
+          BillingClient.BillingResponseCode.NETWORK_ERROR,
+          BillingClient.BillingResponseCode.ERROR,
+        )
+      if (retryable && attempt < 3) {
+        scope.launch {
+          delay(1500L * (1 shl attempt))
+          acknowledgeWithRetry(purchase, attempt + 1)
+        }
+      }
     }
   }
 
   private fun handlePurchases(purchases: List<Purchase>) {
+    val proPurchases = purchases.filter { p -> p.products.any { it in PaywallConfig.ALL_PRO_SKUS } }
     val validPurchased =
-      purchases.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+      proPurchases.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
     if (validPurchased.isEmpty()) {
-      val hasPending = purchases.any { it.purchaseState == Purchase.PurchaseState.PENDING }
+      val hasPending = proPurchases.any { it.purchaseState == Purchase.PurchaseState.PENDING }
       if (hasPending) {
         _state.update {
           it.copy(
@@ -448,15 +598,7 @@ class BillingManager(context: Context) {
 
     validPurchased.forEach { purchase ->
       if (!purchase.isAcknowledged) {
-        val ackParams =
-          AcknowledgePurchaseParams.newBuilder()
-            .setPurchaseToken(purchase.purchaseToken)
-            .build()
-        billingClient.acknowledgePurchase(ackParams) { ackResult ->
-          if (ackResult.responseCode != BillingClient.BillingResponseCode.OK) {
-            Log.w(TAG, "Failed to acknowledge purchase: ${ackResult.debugMessage}")
-          }
-        }
+        acknowledgeWithRetry(purchase)
       }
     }
 
@@ -466,7 +608,7 @@ class BillingManager(context: Context) {
         PaywallConfig.PRODUCT_PRO_LIFETIME in allSkus -> "All-Time Lifetime Unlock (Active)"
         PaywallConfig.PRODUCT_PRO_ANNUAL in allSkus -> "Pro Annual Subscription (Active)"
         PaywallConfig.PRODUCT_PRO_MONTHLY in allSkus -> "Pro Monthly Subscription (Active)"
-        else -> "AnglerIQ Pro (Active)"
+        else -> return
       }
 
     prefs.edit()
@@ -475,15 +617,13 @@ class BillingManager(context: Context) {
       .putLong(KEY_CACHED_PRO_VERIFIED_AT, System.currentTimeMillis())
       .apply()
 
-    scope.launch {
-      _state.update {
-        it.copy(
-          isPro = true,
-          activePlanLabel = planLabel,
-          statusMessage = "AnglerIQ Pro unlocked via Google Play.",
-          errorMessage = null,
-        )
-      }
+    _state.update {
+      it.copy(
+        isPro = true,
+        activePlanLabel = planLabel,
+        statusMessage = "AnglerIQ Pro unlocked via Google Play.",
+        errorMessage = null,
+      )
     }
   }
 
@@ -492,6 +632,16 @@ class BillingManager(context: Context) {
     try {
       billingClient.endConnection()
     } catch (_: Exception) {
+    }
+  }
+
+  companion object {
+    @Volatile private var instance: BillingManager? = null
+
+    fun getInstance(context: Context): BillingManager {
+      return instance ?: synchronized(this) {
+        instance ?: BillingManager(context.applicationContext).also { instance = it }
+      }
     }
   }
 }

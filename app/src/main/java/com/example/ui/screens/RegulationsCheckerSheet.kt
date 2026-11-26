@@ -104,8 +104,9 @@ fun RegulationsCheckerSheet(
   val keptTodayForSpecies =
     todayKeptBySpecies.entries
       .filter { (sp, _) ->
-        sp.equals(selectedRule.speciesName, ignoreCase = true) ||
-          sp.contains(selectedRule.speciesName.substringBefore(" "), ignoreCase = true)
+        val normalizedInput = sp.substringBefore("(").trim()
+        val normalizedRule = selectedRule.speciesName.substringBefore("(").trim()
+        normalizedInput.equals(normalizedRule, ignoreCase = true)
       }
       .sumOf { it.value }
   val dailyMaxBag = parseDailyBagLimitCount(selectedRule.dailyBagLimit)
@@ -332,7 +333,7 @@ fun RegulationsCheckerSheet(
               tint = verdictFg,
             )
             Text(
-              text = verdictLabel,
+              text = if (isLegal && !isBagLimitReached) "Meets Listed Size" else if (isLegal && isBagLimitReached) "Bag Limit Reached" else verdictLabel,
               style = MaterialTheme.typography.titleMedium,
               fontWeight = FontWeight.ExtraBold,
               color = verdictFg,
@@ -371,6 +372,12 @@ fun RegulationsCheckerSheet(
               color = verdictFg,
             )
           }
+          HorizontalDivider(color = verdictFg.copy(alpha = 0.2f))
+          Text(
+            text = "Reference summary only — always verify current seasons, slot limits, and emergency closures with $activeAgency before keeping any catch.",
+            style = MaterialTheme.typography.labelSmall,
+            color = verdictFg.copy(alpha = 0.85f),
+          )
         }
       }
 

@@ -136,6 +136,7 @@ service cloud.firestore {
         isValidString(data.weatherSummary, 0, 140) &&
         isValidString(data.notes, 0, 500) &&
         data.caughtAtMillis is int && data.caughtAtMillis > 0 &&
+        data.caughtAtMillis <= request.time.toMillis() + 86400000 &&
         data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 100000 &&
         data.likedBy is list && data.likedBy.size() <= 500 &&
         (data.likedBy.size() == 0 || data.likedBy[0] is string) &&
@@ -266,12 +267,37 @@ service cloud.firestore {
       allow delete: if isOwner(userId) && isValidId(tripId);
     }
 
+    match /users/{userId}/blocked/{blockedUid} {
+      allow read, write: if isOwner(userId) && isValidId(blockedUid);
+    }
+
+    match /reports/{reportId} {
+      allow read, update, delete: if false;
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().keys().hasAll([
+                         'reporterId', 'targetType', 'targetId', 'reason', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'reporterId', 'targetType', 'targetId', 'targetAuthorId', 'reason', 'createdAt'
+                       ]) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().targetType in ['community_post', 'ai_response'] &&
+                       isValidString(incoming().targetId, 1, 128) &&
+                       (!('targetAuthorId' in incoming()) || isValidString(incoming().targetAuthorId, 1, 128)) &&
+                       isValidString(incoming().reason, 1, 300) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time;
+    }
+
     match /community_catches/{postId} {
       allow list: if isSignedIn() && resource.data.visibility == 'public';
       allow get: if isSignedIn() && isValidId(postId) && resource.data.visibility == 'public';
       allow create: if isSignedIn() &&
                        isValidId(postId) &&
                        incoming().authorId == request.auth.uid &&
+                       incoming().coordinateFuzzed == true &&
+                       incoming().verifiedCatch == false &&
                        incoming().likesCount == 0 &&
                        incoming().likedBy.size() == 0 &&
                        incoming().keys().hasAll([
@@ -308,7 +334,22 @@ service cloud.firestore {
                          (
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'likesCount', 'likedBy', 'updatedAt'
-                           ])
+                           ]) &&
+                           incoming().likesCount == incoming().likedBy.size() &&
+                           (
+                             (
+                               !(request.auth.uid in existing().likedBy) &&
+                               incoming().likedBy.size() == existing().likedBy.size() + 1 &&
+                               incoming().likedBy.toSet().difference(existing().likedBy.toSet()) == [request.auth.uid].toSet() &&
+                               existing().likedBy.toSet().difference(incoming().likedBy.toSet()).size() == 0
+                             ) ||
+                             (
+                               request.auth.uid in existing().likedBy &&
+                               incoming().likedBy.size() == existing().likedBy.size() - 1 &&
+                               existing().likedBy.toSet().difference(incoming().likedBy.toSet()) == [request.auth.uid].toSet() &&
+                               incoming().likedBy.toSet().difference(existing().likedBy.toSet()).size() == 0
+                             )
+                           )
                          )
                        );
       allow delete: if isSignedIn() && isValidId(postId) && existing().authorId == request.auth.uid;
