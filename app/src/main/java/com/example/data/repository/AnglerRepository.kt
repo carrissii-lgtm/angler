@@ -774,8 +774,9 @@ class AnglerRepository(
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      Log.w(TAG, "Weather fetch failed, using offline solunar fallback: ${e.message}")
-      SolunarCalculator.offlineFallback(locationLabel, latitude, longitude)
+      Log.w(TAG, "Weather fetch failed, using last good or offline solunar fallback: ${e.message}")
+      LiveWeatherCache.peek(latitude, longitude)
+        ?: SolunarCalculator.offlineFallback(locationLabel, latitude, longitude)
     }
   }
 

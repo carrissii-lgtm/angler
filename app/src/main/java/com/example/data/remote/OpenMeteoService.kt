@@ -1210,6 +1210,14 @@ object LiveWeatherCache {
     return e.weather
   }
 
+  /** Last live reading for this cell, even if the 15-minute TTL has expired. */
+  fun peek(lat: Double, lon: Double): WeatherConditions? {
+    val k = key(lat, lon)
+    val e = entry ?: return null
+    if (e.key != k) return null
+    return e.weather.takeIf { it.isLive }
+  }
+
   fun put(lat: Double, lon: Double, weather: WeatherConditions, nowMillis: Long) {
     entry = Entry(key(lat, lon), nowMillis, weather)
   }
