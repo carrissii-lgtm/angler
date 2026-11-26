@@ -60,3 +60,23 @@ items marked below. Nothing was run on a device.
 - [ ] Only template tests; outdated libraries; code shrinking off
 - [ ] App is named both AnglerIQ and Castline
 - [ ] CSV export formula injection; debug App Check provider ships in release
+
+## Where work stopped (2026-11-26)
+- First compile of `main` (281b265): **fails**. `AuthComponents.kt:113` and `:179`: unresolved `default_web_client_id`, which is generated from the missing `app/google-services.json`.
+  Download it from the Firebase console, registered for the new app ID `com.angleriq.app` with your signing SHA-1.
+- Added the Gradle 9.3.1 wrapper on this branch (`./gradlew`). No app code has been changed.
+- `docs/index.html` (added in fbaf273) has not been reviewed.
+- Build tools on the PC: Android platform 36.1, build-tools 36.0.0, JDK 25.
+
+## Next steps, in order
+1. Add `google-services.json`; make debug signing fall back when `debug.keystore` is missing.
+2. Change `applicationId` to `com.angleriq.app`.
+3. Upgrade `billing` to 9.x; use `result.productDetailsList`; enable auto service reconnection.
+4. Paywall: remove the gate switch (`ProPaywallSheet.kt:434-510`); add auto-renew text and a manage link.
+5. Account deletion (auth user, `users/{uid}/*`, community posts, likes).
+6. Report, block and terms for the community feed; report button on AI answers.
+7. Rewrite and host the privacy policy.
+8. Replace Open-Meteo with NWS for US weather.
+
+## Checked and found NOT to be problems
+Approximate-only location breaking GPS; `gemini-3.8-flash` model name; billing thread safety; web planner link format.
