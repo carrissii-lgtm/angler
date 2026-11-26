@@ -26,6 +26,7 @@ import com.example.data.remote.WaterBodyChart
 import com.example.data.remote.WaterBodyIntelligence
 import com.example.data.remote.WeatherConditions
 import com.example.data.remote.recordNonFatalError
+import com.example.data.remote.SpotIntelFallback
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Schema
@@ -442,19 +443,19 @@ class FishingGuideAiRepository {
       val jsonText =
         response.text?.takeIf { it.isNotBlank() }
       if (jsonText == null) {
-        if (osmLookup.waters.isNotEmpty()) {
-          return Result.success(
-            partialIntelFromOverpass(
-              locationLabel,
-              lat,
-              lon,
-              weather,
-              osmLookup,
-              "Couldn't load species and tackle intel. Nearby waters are from OpenStreetMap.",
-            )
+        return Result.success(
+          partialIntelFromOverpass(
+            locationLabel,
+            lat,
+            lon,
+            weather,
+            osmLookup,
+            SpotIntelFallback.noteForGeminiFailure(
+              hasOsmWaters = osmLookup.waters.isNotEmpty(),
+              osmLookupError = osmLookup.errorMessage,
+            ),
           )
-        }
-        return Result.failure(IllegalStateException("Fisheries intelligence returned an empty response."))
+        )
       }
 
       val json = JSONObject(jsonText)
@@ -636,30 +637,37 @@ class FishingGuideAiRepository {
     } catch (e: TimeoutCancellationException) {
       Log.e(TAG, "WaterBody intel timed out for $locationLabel", e)
       recordNonFatalError(TAG, e, "WaterBody intel timed out")
-      if (osmLookup.waters.isNotEmpty()) {
-        Result.success(partialIntelFromOverpass(locationLabel, lat, lon, weather, osmLookup, "Species and tackle intel timed out. Nearby waters are from OpenStreetMap."))
-      } else {
-        Result.failure(IllegalStateException("Location intel timed out after 60 seconds. Tap Retry."))
-      }
+      Result.success(
+        partialIntelFromOverpass(
+          locationLabel,
+          lat,
+          lon,
+          weather,
+          osmLookup,
+          SpotIntelFallback.noteForGeminiFailure(
+            hasOsmWaters = osmLookup.waters.isNotEmpty(),
+            osmLookupError = osmLookup.errorMessage,
+          ),
+        )
+      )
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
       Log.e(TAG, "WaterBody intel failed for $locationLabel", e)
       recordNonFatalError(TAG, e, "WaterBody intel failed")
-      if (osmLookup.waters.isNotEmpty()) {
-        Result.success(
-          partialIntelFromOverpass(
-            locationLabel,
-            lat,
-            lon,
-            weather,
-            osmLookup,
-            "Couldn't load species and tackle intel. Nearby waters are from OpenStreetMap.",
-          )
+      Result.success(
+        partialIntelFromOverpass(
+          locationLabel,
+          lat,
+          lon,
+          weather,
+          osmLookup,
+          SpotIntelFallback.noteForGeminiFailure(
+            hasOsmWaters = osmLookup.waters.isNotEmpty(),
+            osmLookupError = osmLookup.errorMessage,
+          ),
         )
-      } else {
-        Result.failure(e)
-      }
+      )
     }
   }
 

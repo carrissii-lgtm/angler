@@ -36,6 +36,7 @@ import com.example.data.remote.NearbyWaterBody
 import com.example.data.remote.OfflineCharts
 import com.example.data.remote.OfflineWaterBodyIntelBuilder
 import com.example.data.remote.SolunarCalculator
+import com.example.data.remote.SpotIntelFallback
 import com.example.data.remote.SonarEquipmentManager
 import com.example.data.remote.SonarTransport
 import com.example.data.remote.SonarUiState
@@ -1191,18 +1192,37 @@ class AnglerViewModel(
           },
           onFailure = { err ->
             if (LastGoodSpotCache.isOsmQuality(displayedIntel())) {
-              _statusBanner.value = "Couldn't refresh — still showing last good nearby waters."
+              _statusBanner.value = SpotIntelFallback.SPECIES_NOTES_UNAVAILABLE
               return@fold
             }
             lastGoodOsmFallback(label, lat, lon)?.let { cached ->
-              applyIntelIfBetter(cached, cacheKey, "Offline — showing last good nearby waters for this area.")
+              val noted =
+                cached.copy(
+                  nearbyWatersLookupNote =
+                    cached.nearbyWatersLookupNote ?: SpotIntelFallback.noteForGeminiFailure(hasOsmWaters = true),
+                )
+              applyIntelIfBetter(
+                noted,
+                cacheKey,
+                SpotIntelFallback.SPECIES_NOTES_UNAVAILABLE,
+              )
               return@fold
             }
-            _waterBodyIntelState.value =
-              UiState.Error(
-                err.localizedMessage
-                  ?: "Could not load species & stocking intel for $label. Tap Retry or load an Offline Trip Pack."
-              )
+            // Never block Nearby Waters with a red App Check / Gemini card.
+            applyIntelIfBetter(
+              SpotIntelFallback.softIntel(
+                locationLabel = label,
+                lat = lat,
+                lon = lon,
+                weather = weather,
+                waters = emptyList(),
+                note = SpotIntelFallback.noteForGeminiFailure(
+                  hasOsmWaters = false,
+                  osmLookupError = err.localizedMessage,
+                ),
+              ),
+              cacheKey,
+            )
           },
         )
       }
