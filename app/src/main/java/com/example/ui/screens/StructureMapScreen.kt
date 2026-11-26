@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.widget.Toast
 import android.graphics.Color as AndroidColor
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -62,8 +63,10 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Phishing
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Waves
@@ -244,6 +247,8 @@ fun StructureMapScreen(
   var tideStepIndex by remember { mutableIntStateOf(0) }
 
   var isPlacingWaypoint by remember { mutableStateOf(false) }
+  var isMeasuringDistance by remember { mutableStateOf(false) }
+  var rulerPoints by remember { mutableStateOf<List<Pair<Double, Double>>>(emptyList()) }
   var pendingPlacementRel by remember { mutableStateOf<Pair<Float, Float>?>(null) }
   var pendingPlacementCoords by remember { mutableStateOf<Pair<Double, Double>?>(null) }
   var showAddWaypointDialog by remember { mutableStateOf(false) }
@@ -582,6 +587,8 @@ fun StructureMapScreen(
         focusTarget = mapFocusTarget,
         pins = realMapPins,
         isPlacingWaypoint = isPlacingWaypoint,
+        isMeasuringDistance = isMeasuringDistance,
+        rulerPoints = rulerPoints,
         showSanctuaryHalo = showRegulations,
         showPropertyBoundaries = showPropertyBoundaries,
         customContourTracks = importedContourTracks,
@@ -593,10 +600,15 @@ fun StructureMapScreen(
           },
         zoomCommandTrigger = realMapZoomCmd,
         onMapTappedForWaypoint = { lat, lon ->
-          pendingPlacementRel = 0.5f to 0.5f
-          pendingPlacementCoords = lat to lon
-          isPlacingWaypoint = false
-          showAddWaypointDialog = true
+          if (isMeasuringDistance) {
+            rulerPoints =
+              if (rulerPoints.size >= 2) listOf(lat to lon) else rulerPoints + (lat to lon)
+          } else {
+            pendingPlacementRel = 0.5f to 0.5f
+            pendingPlacementCoords = lat to lon
+            isPlacingWaypoint = false
+            showAddWaypointDialog = true
+          }
         },
         onMapPanned = { lat, lon ->
           if (hypot(lat - mapFocusTarget.latitude, lon - mapFocusTarget.longitude) > 0.02) {
@@ -905,6 +917,111 @@ fun StructureMapScreen(
             }
           ) {
             Icon(Icons.Rounded.ZoomOut, contentDescription = "Zoom out")
+          }
+          HorizontalDivider(
+            modifier = Modifier.size(width = 22.dp, height = 0.5.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+          )
+          IconButton(
+            onClick = {
+              if (isMeasuringDistance) {
+                isMeasuringDistance = false
+                rulerPoints = emptyList()
+              } else {
+                isPlacingWaypoint = false
+                isMeasuringDistance = true
+              }
+            },
+            modifier = Modifier.testTag("map_ruler_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Straighten,
+              contentDescription = "Measure distance on map",
+              tint =
+                if (isMeasuringDistance) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
+    }
+
+    // Distance Ruler + Live GPS Coordinate HUD (visible when ruler active)
+    if (isMeasuringDistance) {
+      val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+      val activePt = rulerPoints.lastOrNull() ?: (curLat to curLon)
+      val coordText = String.format("%.5f, %.5f", activePt.first, activePt.second)
+      val distLabel =
+        if (rulerPoints.size == 2) {
+          val (a, b) = rulerPoints[0] to rulerPoints[1]
+          val r = 6371000.0
+          val dLat = Math.toRadians(b.first - a.first)
+          val dLon = Math.toRadians(b.second - a.second)
+          val h =
+            kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
+              kotlin.math.cos(Math.toRadians(a.first)) *
+                kotlin.math.cos(Math.toRadians(b.first)) *
+                kotlin.math.sin(dLon / 2) *
+                kotlin.math.sin(dLon / 2)
+          val meters = 2 * r * kotlin.math.atan2(kotlin.math.sqrt(h), kotlin.math.sqrt(1 - h))
+          val feet = meters * 3.28084
+          val miles = meters / 1609.344
+          if (miles >= 0.25) String.format("%.2f mi (%.0f yd)", miles, feet / 3.0)
+          else String.format("%.0f ft (%.0f yd)", feet, feet / 3.0)
+        } else if (rulerPoints.size == 1) {
+          "Tap 2nd point on water to measure"
+        } else {
+          "Tap 2 points on map to measure distance"
+        }
+
+      Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+        tonalElevation = 4.dp,
+        modifier =
+          Modifier.align(Alignment.BottomCenter)
+            .padding(horizontal = 16.dp, vertical = 96.dp)
+            .fillMaxWidth()
+            .testTag("map_ruler_hud"),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = distLabel,
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+              text = "GPS: $coordText",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          IconButton(
+            onClick = {
+              clipboard.setText(androidx.compose.ui.text.AnnotatedString(coordText))
+              Toast.makeText(context, "Copied GPS: $coordText", Toast.LENGTH_SHORT).show()
+            }
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.ContentCopy,
+              contentDescription = "Copy GPS coordinates",
+              tint = MaterialTheme.colorScheme.primary,
+            )
+          }
+          androidx.compose.material3.TextButton(
+            onClick = {
+              isMeasuringDistance = false
+              rulerPoints = emptyList()
+            }
+          ) {
+            Text("Done")
           }
         }
       }

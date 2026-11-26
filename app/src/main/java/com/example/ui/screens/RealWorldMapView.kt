@@ -145,6 +145,8 @@ fun RealWorldMapView(
   focusTarget: MapFocusTarget,
   pins: List<RealMapPin>,
   isPlacingWaypoint: Boolean,
+  isMeasuringDistance: Boolean = false,
+  rulerPoints: List<Pair<Double, Double>> = emptyList(),
   showSanctuaryHalo: Boolean,
   showPropertyBoundaries: Boolean = true,
   customContourTracks: List<ImportedSonarContourTrack> = emptyList(),
@@ -158,6 +160,7 @@ fun RealWorldMapView(
   val lifecycleOwner = LocalLifecycleOwner.current
 
   val currentIsPlacing by rememberUpdatedState(isPlacingWaypoint)
+  val currentIsMeasuring by rememberUpdatedState(isMeasuringDistance)
   val currentTapCallback by rememberUpdatedState(onMapTappedForWaypoint)
   val currentPanCallback by rememberUpdatedState(onMapPanned)
 
@@ -230,7 +233,7 @@ fun RealWorldMapView(
         MapEventsOverlay(
           object : MapEventsReceiver {
             override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
-              if (p != null && currentIsPlacing) {
+              if (p != null && (currentIsPlacing || currentIsMeasuring)) {
                 currentTapCallback(p.latitude, p.longitude)
                 return true
               }
@@ -347,6 +350,35 @@ fun RealWorldMapView(
             outlinePaint.pathEffect = DashPathEffect(floatArrayOf(22f, 14f), 0f)
           }
         mv.overlays.add(line)
+      }
+
+      if (rulerPoints.isNotEmpty()) {
+        if (rulerPoints.size >= 2) {
+          val rulerLine =
+            Polyline(mv).apply {
+              setPoints(rulerPoints.map { GeoPoint(it.first, it.second) })
+              outlinePaint.color = AndroidColor.argb(245, 255, 193, 7)
+              outlinePaint.strokeWidth = 7f
+              outlinePaint.pathEffect = DashPathEffect(floatArrayOf(18f, 10f), 0f)
+            }
+          mv.overlays.add(rulerLine)
+        }
+        rulerPoints.forEachIndexed { idx, pt ->
+          val marker =
+            Marker(mv).apply {
+              position = GeoPoint(pt.first, pt.second)
+              title = if (idx == 0) "Ruler Start" else "Ruler End"
+              setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+              icon =
+                createBadgedPinDrawable(
+                  mv,
+                  AndroidColor.rgb(245, 158, 11),
+                  if (idx == 0) "A" else "B",
+                  36,
+                )
+            }
+          mv.overlays.add(marker)
+        }
       }
 
       if (showPropertyBoundaries) {

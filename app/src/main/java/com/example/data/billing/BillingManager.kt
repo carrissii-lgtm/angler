@@ -27,6 +27,10 @@ import kotlinx.coroutines.launch
 private const val TAG = "AnglerBilling"
 private const val PREFS_PAYWALL = "angleriq_paywall_prefs"
 private const val KEY_PAYWALL_ENABLED = "paywall_enabled_override"
+private const val KEY_CACHED_IS_PRO = "cached_is_pro"
+private const val KEY_CACHED_PLAN_LABEL = "cached_plan_label"
+private const val KEY_CACHED_PRO_VERIFIED_AT = "cached_pro_verified_at_ms"
+private const val OFFLINE_PRO_GRACE_MS = 30L * 24 * 60 * 60 * 1000 // 30 days offline grace window
 
 /**
  * Central monetization configuration.
@@ -106,8 +110,8 @@ private fun defaultReferencePlans(): List<BillingPlanOption> =
     BillingPlanOption(
       productId = PaywallConfig.PRODUCT_PRO_ANNUAL,
       title = "Pro Annual",
-      badge = "BEST VALUE • SAVE 50%",
-      displayPrice = "$29.99",
+      badge = "BEST VALUE • SAVE 51%",
+      displayPrice = "$34.99",
       periodSummary = "per year • billed annually via Google Play",
       isSubscription = true,
       isLiveFromPlayStore = false,
@@ -116,7 +120,7 @@ private fun defaultReferencePlans(): List<BillingPlanOption> =
       productId = PaywallConfig.PRODUCT_PRO_MONTHLY,
       title = "Pro Monthly",
       badge = null,
-      displayPrice = "$4.99",
+      displayPrice = "$5.99",
       periodSummary = "per month • cancel anytime in Google Play",
       isSubscription = true,
       isLiveFromPlayStore = false,
@@ -125,7 +129,7 @@ private fun defaultReferencePlans(): List<BillingPlanOption> =
       productId = PaywallConfig.PRODUCT_PRO_LIFETIME,
       title = "All-Time Lifetime Unlock",
       badge = "ONE-TIME PAYMENT",
-      displayPrice = "$59.99",
+      displayPrice = "$89.99",
       periodSummary = "pay once • unlock every Pro feature forever",
       isSubscription = false,
       isLiveFromPlayStore = false,
@@ -137,11 +141,21 @@ class BillingManager(context: Context) {
   private val prefs = appContext.getSharedPreferences(PREFS_PAYWALL, Context.MODE_PRIVATE)
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+  private fun hasValidOfflineProCache(): Boolean {
+    if (!prefs.getBoolean(KEY_CACHED_IS_PRO, false)) return false
+    val verifiedAt = prefs.getLong(KEY_CACHED_PRO_VERIFIED_AT, 0L)
+    return System.currentTimeMillis() - verifiedAt <= OFFLINE_PRO_GRACE_MS
+  }
+
   private val _state =
     MutableStateFlow(
       BillingUiState(
         paywallEnabled =
-          prefs.getBoolean(KEY_PAYWALL_ENABLED, PaywallConfig.DEFAULT_PAYWALL_ENABLED)
+          prefs.getBoolean(KEY_PAYWALL_ENABLED, PaywallConfig.DEFAULT_PAYWALL_ENABLED),
+        isPro = hasValidOfflineProCache(),
+        activePlanLabel =
+          if (hasValidOfflineProCache()) prefs.getString(KEY_CACHED_PLAN_LABEL, "AnglerIQ Pro (Offline)")
+          else null,
       )
     )
   val state: StateFlow<BillingUiState> = _state.asStateFlow()
@@ -365,6 +379,8 @@ class BillingManager(context: Context) {
 
     var foundSubs: List<Purchase> = emptyList()
     var foundInApp: List<Purchase> = emptyList()
+    var subsOk = false
+    var inAppOk = false
     var completedCalls = 0
 
     fun finalizeRestore() {
@@ -374,7 +390,12 @@ class BillingManager(context: Context) {
         (foundSubs + foundInApp).filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
       if (allPurchased.isNotEmpty()) {
         handlePurchases(allPurchased)
-      } else {
+      } else if (subsOk && inAppOk) {
+        // Only revoke Pro when Google Play explicitly confirmed OK for both queries and found nothing.
+        prefs.edit()
+          .putBoolean(KEY_CACHED_IS_PRO, false)
+          .remove(KEY_CACHED_PLAN_LABEL)
+          .apply()
         _state.update {
           it.copy(
             isPro = false,
@@ -384,17 +405,25 @@ class BillingManager(context: Context) {
               else it.statusMessage,
           )
         }
+      } else if (announceIfNone) {
+        _state.update {
+          it.copy(
+            statusMessage = "Unable to reach Google Play right now. Keeping cached offline access if active."
+          )
+        }
       }
     }
 
     billingClient.queryPurchasesAsync(subParams) { res, list ->
       if (res.responseCode == BillingClient.BillingResponseCode.OK) {
+        subsOk = true
         foundSubs = list
       }
       finalizeRestore()
     }
     billingClient.queryPurchasesAsync(inAppParams) { res, list ->
       if (res.responseCode == BillingClient.BillingResponseCode.OK) {
+        inAppOk = true
         foundInApp = list
       }
       finalizeRestore()
@@ -439,6 +468,12 @@ class BillingManager(context: Context) {
         PaywallConfig.PRODUCT_PRO_MONTHLY in allSkus -> "Pro Monthly Subscription (Active)"
         else -> "AnglerIQ Pro (Active)"
       }
+
+    prefs.edit()
+      .putBoolean(KEY_CACHED_IS_PRO, true)
+      .putString(KEY_CACHED_PLAN_LABEL, planLabel)
+      .putLong(KEY_CACHED_PRO_VERIFIED_AT, System.currentTimeMillis())
+      .apply()
 
     scope.launch {
       _state.update {
