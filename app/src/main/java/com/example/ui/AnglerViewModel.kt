@@ -844,6 +844,7 @@ class AnglerViewModel(
           if (offlineManager.pendingScans.value.isNotEmpty()) {
             processPendingFishScans(appContext)
           }
+          refreshWeatherForActiveFocus()
         }
         wasOnline = onlineNow
       }
@@ -1166,14 +1167,16 @@ class AnglerViewModel(
     viewModelScope.launch {
       _isLoadingWeather.value = true
       val liveWeather = repository.fetchLiveWeather(chart.name, chart.centerLat, chart.centerLon)
-      _weather.value = liveWeather
-      _isLoadingWeather.value = false
+      // Do not overwrite GPS/search weather if the user already left this preset chart
+      // while the default-chart request was still in flight.
       if (isUsingPresetChart && _selectedChart.value.id == chart.id) {
+        _weather.value = liveWeather
         _waterBodyIntelState.value =
           UiState.Success(
             OfflineWaterBodyIntelBuilder.fromPresetChart(chart, liveWeather, _selectedPlanDayIndex.value)
           )
       }
+      _isLoadingWeather.value = false
     }
   }
 
