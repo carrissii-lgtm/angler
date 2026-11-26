@@ -34,7 +34,7 @@ private const val KEY_PAYWALL_ENABLED = "paywall_enabled_override"
  * Flip to true (or toggle in the in-app Paywall Controls) when ready to enforce Pro gates.
  */
 object PaywallConfig {
-  const val DEFAULT_PAYWALL_ENABLED: Boolean = false
+  const val DEFAULT_PAYWALL_ENABLED: Boolean = true
 
   // Configure these exact Product IDs in Google Play Console -> Monetize -> Products
   const val PRODUCT_PRO_MONTHLY: String = "angleriq_pro_monthly"
