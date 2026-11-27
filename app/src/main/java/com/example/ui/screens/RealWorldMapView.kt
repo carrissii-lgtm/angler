@@ -92,20 +92,9 @@ internal val EsriSatelliteSource: OnlineTileSourceBase by lazy {
   arcGisTileSource(
     name = "EsriWorldImagery",
     baseUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/",
-    maxZoom = 18,
+    maxZoom = 19,
     extension = ".jpg",
     copyright = "Tiles © Esri, Maxar, Earthstar Geographics",
-  )
-}
-
-internal val EsriTransportationOverlaySource: OnlineTileSourceBase by lazy {
-  arcGisTileSource(
-    name = "EsriWorldTransportation",
-    baseUrl =
-      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/",
-    maxZoom = 18,
-    extension = ".png",
-    copyright = "Transportation © Esri",
   )
 }
 
@@ -114,7 +103,7 @@ internal val EsriBoundariesPlacesOverlaySource: OnlineTileSourceBase by lazy {
     name = "EsriWorldBoundariesPlaces",
     baseUrl =
       "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/",
-    maxZoom = 18,
+    maxZoom = 19,
     extension = ".png",
     copyright = "Place labels © Esri",
   )
@@ -206,7 +195,6 @@ fun RealWorldMapView(
   var mapViewRef by remember { mutableStateOf<MapView?>(null) }
   var seamarkOverlayRef by remember { mutableStateOf<TilesOverlay?>(null) }
   var noaaEncOverlayRef by remember { mutableStateOf<TilesOverlay?>(null) }
-  var roadsOverlayRef by remember { mutableStateOf<TilesOverlay?>(null) }
   var placesOverlayRef by remember { mutableStateOf<TilesOverlay?>(null) }
   var myLocationOverlayRef by remember { mutableStateOf<MyLocationNewOverlay?>(null) }
   var pinLabelZoom by remember { mutableDoubleStateOf(focusTarget.zoom) }
@@ -304,20 +292,19 @@ fun RealWorldMapView(
           isEnabled = enabled
         }
       }
-      val roadsOverlay = transparentTiles(EsriTransportationOverlaySource, mode == MapViewMode.HYBRID)
+      // Single clean transparent labels/waterways overlay on top of crisp satellite imagery (no 3-layer road clutter)
       val placesOverlay = transparentTiles(EsriBoundariesPlacesOverlaySource, mode == MapViewMode.HYBRID)
-      roadsOverlayRef = roadsOverlay
       placesOverlayRef = placesOverlay
       val copyrightOverlay = CopyrightOverlay(ctx).apply { setTextSize(10) }
 
       MapView(ctx).apply {
         setMultiTouchControls(true)
         zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-        isTilesScaledToDpi = true
+        isTilesScaledToDpi = false
+        tilesScaleFactor = (ctx.resources.displayMetrics.density * 0.56f).coerceIn(1.15f, 1.55f)
         controller.setZoom(focusTarget.zoom)
         controller.setCenter(GeoPoint(focusTarget.latitude, focusTarget.longitude))
         overlays.add(eventsOverlay)
-        overlays.add(roadsOverlay)
         overlays.add(placesOverlay)
         overlays.add(noaaOverlay)
         overlays.add(seamarkOverlay)
@@ -365,7 +352,6 @@ fun RealWorldMapView(
       }
       seamarkOverlayRef = null
       noaaEncOverlayRef = null
-      roadsOverlayRef = null
       placesOverlayRef = null
     },
     update = { mv ->
@@ -387,9 +373,7 @@ fun RealWorldMapView(
       noaaEncOverlayRef?.isEnabled = (mode == MapViewMode.MARINE_CHART)
       seamarkOverlayRef?.isEnabled =
         (mode == MapViewMode.CONTOUR || mode == MapViewMode.MARINE_CHART)
-      val hybridOn = mode == MapViewMode.HYBRID
-      roadsOverlayRef?.isEnabled = hybridOn
-      placesOverlayRef?.isEnabled = hybridOn
+      placesOverlayRef?.isEnabled = (mode == MapViewMode.HYBRID)
 
       // Remove only previous dynamic markers/polylines instead of calling overlays.clear()
       mv.overlays.removeAll { it is Marker || it is Polyline }

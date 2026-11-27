@@ -176,6 +176,11 @@ class FishVisionRepository {
     knownSpeciesHint: List<String>,
     visionContext: FishVisionContext = FishVisionContext(),
   ): Result<FishVisionIdentification> {
+    if (!AiFairUseGuard.tryAcquire()) {
+      return Result.failure(
+        IllegalStateException("Fair-use hourly AI scan limit reached. Use the Offline Visual Trait Matcher below or try again shortly.")
+      )
+    }
     return try {
       val bitmap =
         withContext(Dispatchers.IO) { decodeScaledBitmap(context, photoUri, maxEdgePx = 1024) }

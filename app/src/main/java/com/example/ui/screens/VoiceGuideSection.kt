@@ -108,6 +108,7 @@ fun VoiceGuideSection(
   val context = LocalContext.current
   val weather by viewModel.weather.collectAsStateWithLifecycle()
   val selectedChart by viewModel.selectedChart.collectAsStateWithLifecycle()
+  val mapFocusTarget by viewModel.mapFocusTarget.collectAsStateWithLifecycle()
   val tackleState by viewModel.tackleState.collectAsStateWithLifecycle()
   val guideState by viewModel.voiceGuideState.collectAsStateWithLifecycle()
   val guideHistory by viewModel.guideHistory.collectAsStateWithLifecycle()
@@ -337,7 +338,7 @@ fun VoiceGuideSection(
         ) {
           Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-              text = gpsLockedLabel?.let { "GPS: $it" } ?: selectedChart.name,
+              text = gpsLockedLabel?.let { "GPS: $it" } ?: mapFocusTarget.label,
               style = MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.Bold,
               maxLines = 1,
@@ -553,16 +554,14 @@ fun VoiceGuideSection(
           }
 
           val guideSuggestions =
-            remember(selectedChart.id, tackleCount) {
+            remember(mapFocusTarget.label, selectedChart.id, tackleCount) {
               listOf(
-                "Hey, I want to go to McGregor Square for fishing. What's there?",
+                "What fish are biting near ${mapFocusTarget.label} today?",
                 "What lure and rig setup should I use right now?",
-                "Which day in the next 10 days has the best bite?",
-                "Where should I cast in this wind and barometer?",
-                "What fish are biting near ${selectedChart.name} today?",
-                "Recommend a setup from my tacklebox for murky water",
-                "Open Map",
-                "Open Catch Logger",
+                "Should I fish shallow cover or deeper drop-offs in this temperature?",
+                "Where should I cast in this wind, tide, and barometer?",
+                "Which day in the next 7 days has the strongest bite window?",
+                "Recommend a setup from my tacklebox for stained water",
               ) + OfflineCharts.charts.map { "What's biting at ${it.name}?" }
             }
 
@@ -570,8 +569,8 @@ fun VoiceGuideSection(
             value = queryText,
             onValueChange = { queryText = it },
             suggestions = guideSuggestions,
-            label = { Text("Ask about any spot, rig, or 10-day trip") },
-            placeholder = { Text("Where are you heading or what are you throwing?") },
+            label = { Text("Ask about local waters, fish, lures, or conditions") },
+            placeholder = { Text("Ask which species are active or what lure to tie on…") },
             singleLine = false,
             maxLines = 3,
             extraTrailingIcon = {
@@ -593,11 +592,16 @@ fun VoiceGuideSection(
           ) {
             val quickPrompts =
               listOf(
-                "McGregor Square" to "Hey, I want to go to McGregor Square for fishing. What's there?",
-                "Best lure now" to "What lure and rig setup should I use right now?",
-                "10-day best day" to "Which day in the next 10 days looks best for fishing?",
-                "Wind & barometer" to "Where should I cast in this wind and barometer?",
-                "Log catch" to "Open Catch Logger",
+                "Local fish biting" to
+                  "What fish species are biting near ${mapFocusTarget.label} today and where are they holding?",
+                "Best lure now" to
+                  "What lure, color, and retrieve pace should I throw right now in these conditions?",
+                "Shallow vs deep" to
+                  "Should I target shallow cover or deeper structure given today's water temp and pressure?",
+                "Wind & barometer" to
+                  "Where should I cast in this wind direction and barometric trend?",
+                "Best day this week" to
+                  "Which day in the upcoming 7-day forecast has the best bite window?",
               )
             quickPrompts.forEach { (chipLabel, fullPrompt) ->
               AssistChip(

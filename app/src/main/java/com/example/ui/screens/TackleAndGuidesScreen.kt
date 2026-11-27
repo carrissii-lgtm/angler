@@ -1,9 +1,17 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,6 +42,8 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsBoat
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -58,17 +69,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.billing.ProFeature
 import com.example.data.remote.GuideTrip
@@ -78,7 +102,11 @@ import com.example.ui.LureRecommendation
 import com.example.ui.UiState
 import com.example.ui.components.AnglerScreenHeader
 import com.example.ui.components.PredictiveTextField
+import java.io.File
+import java.util.Locale
+import java.util.UUID
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -559,6 +587,7 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
 
   if (showAddTackleDialog) {
     AddTackleDialog(
+      viewModel = viewModel,
       onDismiss = { showAddTackleDialog = false },
       onSave = { item ->
         viewModel.saveTackle(item) { showAddTackleDialog = false }
@@ -577,62 +606,428 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
   }
 }
 
+internal enum class LureVisualKind(val label: String) {
+  HOLLOW_FROG("Hollow Frog"),
+  TEXAS_WORM("Worm / Senko"),
+  CHATTERBAIT("ChatterBait"),
+  SPINNERBAIT("Spinnerbait"),
+  CRANKBAIT("Crank / Jerkbait"),
+  POPPING_CORK("Popping Cork"),
+  SPOON("Flash Spoon"),
+  JIG("Skirted Jig"),
+}
+
+internal fun inferLureVisualKind(title: String, category: String = ""): LureVisualKind {
+  val text = "$title $category".lowercase(Locale.US)
+  return when {
+    "frog" in text || "popper" in text && "cork" !in text -> LureVisualKind.HOLLOW_FROG
+    "cork" in text || "shrimp" in text || "float" in text -> LureVisualKind.POPPING_CORK
+    "chatter" in text || "bladed jig" in text -> LureVisualKind.CHATTERBAIT
+    "spinnerbait" in text || "willow" in text || "inline spinner" in text -> LureVisualKind.SPINNERBAIT
+    "spoon" in text || "blade bait" in text -> LureVisualKind.SPOON
+    "crank" in text || "squarebill" in text || "jerkbait" in text || "minnow" in text && "dropshot" !in text ->
+      LureVisualKind.CRANKBAIT
+    "worm" in text ||
+      "senko" in text ||
+      "stickbait" in text ||
+      "texas" in text ||
+      "wacky" in text ||
+      "creature" in text ||
+      "ned" in text ||
+      "drop-shot" in text ||
+      "dropshot" in text ||
+      "soft plastic" in text -> LureVisualKind.TEXAS_WORM
+    "jig" in text || "punch" in text || "bucktail" in text -> LureVisualKind.JIG
+    "topwater" in text -> LureVisualKind.HOLLOW_FROG
+    "spinner" in text -> LureVisualKind.SPINNERBAIT
+    else -> LureVisualKind.JIG
+  }
+}
+
+internal fun extractLureSizeLabel(rec: LureRecommendation): String {
+  rec.item?.weightOz?.takeIf { it.isNotBlank() }?.let { return it }
+  val t = rec.title
+  Regex("""(\d+(?:[–-]\d+)?/\d+\s*oz|\d+(?:\.\d+)?(?:[–-]\d+(?:\.\d+)?)?\s*(?:oz|in|"))""", RegexOption.IGNORE_CASE)
+    .find(t)
+    ?.value
+    ?.let { return it }
+  return when (inferLureVisualKind(rec.title)) {
+    LureVisualKind.HOLLOW_FROG -> "1/2 oz • 2.5\""
+    LureVisualKind.TEXAS_WORM -> "5\" • 3/16 oz"
+    LureVisualKind.CHATTERBAIT -> "3/8 oz"
+    LureVisualKind.SPINNERBAIT -> "3/8 oz"
+    LureVisualKind.CRANKBAIT -> "1.5 • 3/8 oz"
+    LureVisualKind.POPPING_CORK -> "3\" Cork + 1/4 oz"
+    LureVisualKind.SPOON -> "1/2 oz"
+    LureVisualKind.JIG -> "3/8 oz"
+  }
+}
+
+private data class LurePalette(val body: Color, val accent: Color, val flash: Color)
+
+private fun resolveLurePalette(colorHint: String): LurePalette {
+  val c = colorHint.lowercase(Locale.US)
+  return when {
+    "chartreuse" in c -> LurePalette(Color(0xFFAEEA00), Color(0xFFF5F7FA), Color(0xFFFFD54F))
+    "black" in c || "junebug" in c -> LurePalette(Color(0xFF263238), Color(0xFF2979FF), Color(0xFF90CAF9))
+    "red" in c || "craw" in c || "fire" in c -> LurePalette(Color(0xFFD84315), Color(0xFFFF8F00), Color(0xFFFFCC80))
+    "gold" in c || "copper" in c -> LurePalette(Color(0xFFFFB300), Color(0xFFD84315), Color(0xFFFFECB3))
+    "ghost" in c || "shad" in c || "silver" in c || "chrome" in c || "pearl" in c || "blue" in c ->
+      LurePalette(Color(0xFF78909C), Color(0xFFE1F5FE), Color(0xFF4FC3F7))
+    else -> LurePalette(Color(0xFF4E6E3A), Color(0xFF8BC34A), Color(0xFFFFB74D)) // Green Pumpkin / Watermelon
+  }
+}
+
+@Composable
+private fun LureIllustrationBadge(
+  kind: LureVisualKind,
+  colorHint: String,
+  modifier: Modifier = Modifier,
+) {
+  val palette = remember(colorHint) { resolveLurePalette(colorHint) }
+  val hookColor = Color(0xFF546E7A)
+  Surface(
+    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+    shape = RoundedCornerShape(12.dp),
+    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+    modifier = modifier.size(width = 72.dp, height = 54.dp),
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+      val w = size.width
+      val h = size.height
+      val cy = h * 0.52f
+      when (kind) {
+        LureVisualKind.HOLLOW_FROG -> {
+          // Trailing dual silicone legs
+          val leg1 =
+            Path().apply {
+              moveTo(w * 0.66f, cy - h * 0.08f)
+              quadraticTo(w * 0.84f, cy - h * 0.28f, w * 0.97f, cy - h * 0.12f)
+            }
+          val leg2 =
+            Path().apply {
+              moveTo(w * 0.66f, cy + h * 0.10f)
+              quadraticTo(w * 0.84f, cy + h * 0.32f, w * 0.97f, cy + h * 0.16f)
+            }
+          drawPath(leg1, palette.accent, style = Stroke(width = 2.6f, cap = StrokeCap.Round))
+          drawPath(leg2, palette.accent, style = Stroke(width = 2.6f, cap = StrokeCap.Round))
+          // Plump frog body
+          drawOval(
+            color = palette.body,
+            topLeft = Offset(w * 0.12f, cy - h * 0.28f),
+            size = Size(w * 0.58f, h * 0.56f),
+          )
+          // Belly highlight + tucked weedless hook tip
+          drawArc(
+            color = palette.flash,
+            startAngle = 20f,
+            sweepAngle = 140f,
+            useCenter = false,
+            topLeft = Offset(w * 0.18f, cy - h * 0.18f),
+            size = Size(w * 0.46f, h * 0.40f),
+            style = Stroke(width = 2.2f),
+          )
+          drawCircle(Color(0xFFFFF176), radius = 3.6f, center = Offset(w * 0.26f, cy - h * 0.20f))
+          drawCircle(Color.Black, radius = 1.7f, center = Offset(w * 0.25f, cy - h * 0.20f))
+          drawCircle(hookColor, radius = 2.2f, center = Offset(w * 0.08f, cy), style = Stroke(width = 1.6f))
+        }
+
+        LureVisualKind.TEXAS_WORM -> {
+          // Bullet weight nose cone
+          val bullet =
+            Path().apply {
+              moveTo(w * 0.06f, cy)
+              lineTo(w * 0.19f, cy - h * 0.14f)
+              lineTo(w * 0.19f, cy + h * 0.14f)
+              close()
+            }
+          drawPath(bullet, hookColor)
+          // Offset EWG hook belly curve
+          val hook =
+            Path().apply {
+              moveTo(w * 0.20f, cy)
+              quadraticTo(w * 0.34f, cy + h * 0.38f, w * 0.48f, cy - h * 0.02f)
+            }
+          drawPath(hook, hookColor, style = Stroke(width = 2.0f, cap = StrokeCap.Round))
+          // Segmented S-curve Senko / ribbon worm
+          val worm =
+            Path().apply {
+              moveTo(w * 0.20f, cy)
+              cubicTo(w * 0.42f, cy - h * 0.32f, w * 0.66f, cy + h * 0.36f, w * 0.95f, cy - h * 0.08f)
+            }
+          drawPath(worm, palette.body, style = Stroke(width = 6.5f, cap = StrokeCap.Round))
+          drawPath(worm, palette.accent.copy(alpha = 0.55f), style = Stroke(width = 2.2f, cap = StrokeCap.Round))
+        }
+
+        LureVisualKind.CHATTERBAIT -> {
+          // Hex coffin vibration blade at nose
+          val blade =
+            Path().apply {
+              moveTo(w * 0.06f, cy - h * 0.28f)
+              lineTo(w * 0.20f, cy - h * 0.34f)
+              lineTo(w * 0.25f, cy - h * 0.04f)
+              lineTo(w * 0.12f, cy + h * 0.06f)
+              close()
+            }
+          drawPath(blade, Color(0xFFCFD8DC))
+          drawPath(blade, hookColor, style = Stroke(width = 1.5f))
+          // Jig head
+          drawCircle(palette.body, radius = h * 0.17f, center = Offset(w * 0.34f, cy))
+          drawCircle(Color.White, radius = 2.6f, center = Offset(w * 0.33f, cy - 2f))
+          // Skirt + shad trailer
+          for (i in -2..2) {
+            drawLine(
+              color = if (i % 2 == 0) palette.body else palette.accent,
+              start = Offset(w * 0.40f, cy + i * 2.2f),
+              end = Offset(w * 0.84f, cy + i * 4.5f),
+              strokeWidth = 2.3f,
+              cap = StrokeCap.Round,
+            )
+          }
+          drawOval(palette.flash, topLeft = Offset(w * 0.80f, cy - h * 0.16f), size = Size(w * 0.14f, h * 0.32f))
+        }
+
+        LureVisualKind.SPINNERBAIT -> {
+          // Safety-pin wire frame
+          val wire =
+            Path().apply {
+              moveTo(w * 0.18f, cy - h * 0.34f)
+              lineTo(w * 0.56f, cy - h * 0.36f)
+              moveTo(w * 0.18f, cy - h * 0.34f)
+              lineTo(w * 0.10f, cy - h * 0.14f)
+              lineTo(w * 0.34f, cy + h * 0.18f)
+            }
+          drawPath(wire, hookColor, style = Stroke(width = 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+          // Double willow flash blades
+          drawOval(Color(0xFFFFD54F), topLeft = Offset(w * 0.34f, cy - h * 0.44f), size = Size(w * 0.20f, h * 0.14f))
+          drawOval(Color(0xFFECEFF1), topLeft = Offset(w * 0.58f, cy - h * 0.46f), size = Size(w * 0.32f, h * 0.18f))
+          // Lower head + skirt
+          drawCircle(palette.body, radius = h * 0.15f, center = Offset(w * 0.38f, cy + h * 0.18f))
+          for (i in -2..2) {
+            drawLine(
+              color = if (i % 2 == 0) palette.body else palette.accent,
+              start = Offset(w * 0.44f, cy + h * 0.18f),
+              end = Offset(w * 0.88f, cy + h * 0.18f + i * 3.5f),
+              strokeWidth = 2.2f,
+              cap = StrokeCap.Round,
+            )
+          }
+        }
+
+        LureVisualKind.CRANKBAIT -> {
+          // Polycarbonate diving lip
+          drawLine(
+            color = Color(0xFFB0BEC5),
+            start = Offset(w * 0.18f, cy + h * 0.04f),
+            end = Offset(w * 0.04f, cy + h * 0.28f),
+            strokeWidth = 3.2f,
+            cap = StrokeCap.Round,
+          )
+          // Minnow/squarebill body + tail
+          drawOval(
+            color = palette.body,
+            topLeft = Offset(w * 0.15f, cy - h * 0.24f),
+            size = Size(w * 0.64f, h * 0.44f),
+          )
+          val tail =
+            Path().apply {
+              moveTo(w * 0.77f, cy - h * 0.04f)
+              lineTo(w * 0.94f, cy - h * 0.18f)
+              lineTo(w * 0.94f, cy + h * 0.14f)
+              close()
+            }
+          drawPath(tail, palette.accent)
+          drawCircle(Color.White, radius = 3.2f, center = Offset(w * 0.27f, cy - h * 0.06f))
+          drawCircle(Color.Black, radius = 1.5f, center = Offset(w * 0.27f, cy - h * 0.06f))
+          // Belly & tail trebles
+          drawLine(hookColor, Offset(w * 0.45f, cy + h * 0.20f), Offset(w * 0.45f, cy + h * 0.38f), strokeWidth = 1.7f)
+          drawLine(hookColor, Offset(w * 0.78f, cy + h * 0.10f), Offset(w * 0.84f, cy + h * 0.30f), strokeWidth = 1.7f)
+        }
+
+        LureVisualKind.POPPING_CORK -> {
+          // Wire stem + high-vis cupped cork float
+          drawLine(hookColor, Offset(w * 0.26f, h * 0.10f), Offset(w * 0.26f, h * 0.78f), strokeWidth = 1.8f)
+          drawRoundRect(
+            color = Color(0xFFFF6D00),
+            topLeft = Offset(w * 0.16f, h * 0.22f),
+            size = Size(w * 0.20f, h * 0.38f),
+            cornerRadius = CornerRadius(6f, 6f),
+          )
+          drawCircle(Color(0xFFFFD54F), radius = 2.6f, center = Offset(w * 0.26f, h * 0.16f))
+          // Leader to shrimp bait
+          drawLine(hookColor, Offset(w * 0.26f, h * 0.78f), Offset(w * 0.62f, h * 0.68f), strokeWidth = 1.4f)
+          drawOval(palette.body, topLeft = Offset(w * 0.56f, h * 0.50f), size = Size(w * 0.34f, h * 0.26f))
+          drawLine(palette.accent, Offset(w * 0.88f, h * 0.62f), Offset(w * 0.97f, h * 0.52f), strokeWidth = 2.0f)
+        }
+
+        LureVisualKind.SPOON -> {
+          // Teardrop metallic spoon + red strike tab + hook
+          drawOval(
+            color = Color(0xFFFFCA28),
+            topLeft = Offset(w * 0.16f, cy - h * 0.26f),
+            size = Size(w * 0.58f, h * 0.52f),
+          )
+          drawArc(
+            color = Color(0xFFFFF8E1),
+            startAngle = 200f,
+            sweepAngle = 120f,
+            useCenter = false,
+            topLeft = Offset(w * 0.24f, cy - h * 0.18f),
+            size = Size(w * 0.42f, h * 0.34f),
+            style = Stroke(width = 2.4f, cap = StrokeCap.Round),
+          )
+          drawCircle(hookColor, radius = 2.8f, center = Offset(w * 0.11f, cy), style = Stroke(width = 1.6f))
+          drawCircle(Color(0xFFE53935), radius = 4.0f, center = Offset(w * 0.78f, cy))
+          drawLine(hookColor, Offset(w * 0.76f, cy), Offset(w * 0.93f, cy + h * 0.16f), strokeWidth = 2.0f)
+        }
+
+        LureVisualKind.JIG -> {
+          // Football lead head + 45-deg weedguard + twin-tail craw skirt
+          drawOval(
+            color = palette.body,
+            topLeft = Offset(w * 0.14f, cy - h * 0.18f),
+            size = Size(w * 0.24f, h * 0.36f),
+          )
+          drawLine(
+            color = hookColor,
+            start = Offset(w * 0.30f, cy - h * 0.10f),
+            end = Offset(w * 0.52f, cy - h * 0.38f),
+            strokeWidth = 2.2f,
+            cap = StrokeCap.Round,
+          )
+          for (i in -2..2) {
+            drawLine(
+              color = if (i % 2 == 0) palette.body else palette.accent,
+              start = Offset(w * 0.36f, cy + i * 2f),
+              end = Offset(w * 0.78f, cy + i * 4.2f),
+              strokeWidth = 2.4f,
+              cap = StrokeCap.Round,
+            )
+          }
+          // Twin craw claws
+          drawOval(palette.flash, topLeft = Offset(w * 0.76f, cy - h * 0.26f), size = Size(w * 0.18f, h * 0.16f))
+          drawOval(palette.flash, topLeft = Offset(w * 0.76f, cy + h * 0.10f), size = Size(w * 0.18f, h * 0.16f))
+        }
+      }
+    }
+  }
+}
+
 @Composable
 private fun RecommendationRow(rec: LureRecommendation, rank: Int = 1) {
+  val visualKind =
+    remember(rec.title, rec.item?.category) {
+      inferLureVisualKind(rec.title, rec.item?.category.orEmpty())
+    }
+  val sizeLabel = remember(rec) { extractLureSizeLabel(rec) }
+  val displayColor = rec.item?.colorPattern?.takeIf { it.isNotBlank() } ?: rec.colorAdvice
+
   Surface(
     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
     shape = RoundedCornerShape(14.dp),
     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-    modifier = Modifier.fillMaxWidth(),
+    modifier = Modifier.fillMaxWidth().testTag("lure_rec_card_$rank"),
   ) {
-    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(
-          text = "#$rank • ${rec.title}",
-          style = MaterialTheme.typography.labelLarge,
-          fontWeight = FontWeight.Bold,
-          modifier = Modifier.weight(1f),
+        LureIllustrationBadge(
+          kind = visualKind,
+          colorHint = displayColor,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-          if (rec.lowStock) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "#$rank • ${rec.title}",
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.Bold,
+              modifier = Modifier.weight(1f),
+            )
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              if (rec.lowStock) {
+                Surface(
+                  color = MaterialTheme.colorScheme.errorContainer,
+                  shape = RoundedCornerShape(50),
+                ) {
+                  Text(
+                    text = "Low Stock",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                  )
+                }
+              }
+              Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = RoundedCornerShape(50),
+              ) {
+                Text(
+                  text = "${rec.score}% Match",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.onSecondaryContainer,
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                )
+              }
+            }
+          }
+          // Visual Color + Size Chips right next to the lure illustration
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
             Surface(
-              color = MaterialTheme.colorScheme.errorContainer,
+              color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+              shape = RoundedCornerShape(50),
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Box(
+                  modifier =
+                    Modifier.size(8.dp)
+                      .clip(CircleShape)
+                      .background(resolveLurePalette(displayColor).body)
+                )
+                Text(
+                  text = "Color: $displayColor",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.SemiBold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+            Surface(
+              color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
               shape = RoundedCornerShape(50),
             ) {
               Text(
-                text = "Low Stock",
+                text = "Size: $sizeLabel",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
               )
             }
           }
-          Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            shape = RoundedCornerShape(50),
-          ) {
-            Text(
-              text = "${rec.score}% Match",
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.onSecondaryContainer,
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-            )
-          }
         }
       }
       Text(text = rec.reason, style = MaterialTheme.typography.bodyMedium)
-      Text(
-        text = "Color: ${rec.colorAdvice}",
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.SemiBold,
-      )
       Text(
         text = "Retrieve: ${rec.retrieveAdvice}",
         style = MaterialTheme.typography.labelMedium,
@@ -657,6 +1052,7 @@ private fun TackleCard(
   onDelete: () -> Unit,
 ) {
   val isLowStock = item.quantity <= 1L
+  val visualKind = remember(item.name, item.category) { inferLureVisualKind(item.name, item.category) }
   Card(
     shape = RoundedCornerShape(20.dp),
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -670,9 +1066,13 @@ private fun TackleCard(
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        LureIllustrationBadge(
+          kind = visualKind,
+          colorHint = item.colorPattern,
+        )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -819,9 +1219,13 @@ private fun GuideTripCard(
 
 @Composable
 private fun AddTackleDialog(
+  viewModel: AnglerViewModel,
   onDismiss: () -> Unit,
   onSave: (TackleItem) -> Unit,
 ) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+
   var name by remember { mutableStateOf("") }
   var category by remember { mutableStateOf("Soft Plastic") }
   var colorPattern by remember { mutableStateOf("Green Pumpkin") }
@@ -831,6 +1235,65 @@ private fun AddTackleDialog(
   var weedless by remember { mutableStateOf(true) }
   var notes by remember { mutableStateOf("") }
 
+  var lurePhotoUri by remember { mutableStateOf<Uri?>(null) }
+  var pendingSystemCamUri by remember { mutableStateOf<Uri?>(null) }
+  var showLureCameraX by remember { mutableStateOf(false) }
+  var isScanningLure by remember { mutableStateOf(false) }
+  var lureScanStatus by remember { mutableStateOf<String?>(null) }
+
+  fun runLureVisionScan(uri: Uri) {
+    lurePhotoUri = uri
+    isScanningLure = true
+    lureScanStatus = null
+    scope.launch {
+      val res = viewModel.identifyLurePhoto(context, uri)
+      isScanningLure = false
+      res.fold(
+        onSuccess = { id ->
+          if (!id.isLureDetected) {
+            lureScanStatus = "Couldn't clearly spot a lure — try closer lighting or type name below."
+          } else {
+            if (id.name.isNotBlank()) name = id.name
+            category = id.category
+            colorPattern = id.colorPattern
+            weightOz = id.weightOz
+            targetDepth = id.targetDepth
+            weedless = id.weedless
+            clarityMatch = id.clarityMatch
+            if (id.bestUseTip.isNotBlank() && notes.isBlank()) {
+              notes = id.bestUseTip
+            }
+            lureScanStatus = "AI Matched: ${id.name} (${id.colorPattern}, ${id.weightOz})"
+          }
+        },
+        onFailure = { err ->
+          lureScanStatus = err.localizedMessage ?: "Could not auto-identify lure photo."
+        },
+      )
+    }
+  }
+
+  val lureGalleryPicker =
+    rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+      if (uri != null) runLureVisionScan(uri)
+    }
+
+  val lureSystemCameraLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured ->
+      if (captured) {
+        pendingSystemCamUri?.let { runLureVisionScan(it) }
+      }
+    }
+
+  val lureCamPermLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      if (granted) {
+        showLureCameraX = true
+      } else {
+        lureScanStatus = "Camera permission denied — choose a lure photo from Gallery instead."
+      }
+    }
+
   AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text("Add Lure or Rig") },
@@ -839,28 +1302,134 @@ private fun AddTackleDialog(
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        PredictiveTextField(
-          value = name,
-          onValueChange = { name = it },
-          suggestions =
-            listOf(
-              "Texas-Rigged Senko",
-              "Green Pumpkin Ned Rig",
-              "Chatterbait Bladed Jig",
-              "White Willow Spinnerbait",
-              "Hollow-Body Topwater Frog",
-              "Gold Spoon",
-              "Squarebill Crankbait",
-              "Deep Diving Crankbait",
-              "Paddle-Tail Swimbait",
-              "Tube Jig",
-            ),
-          label = { Text("Lure Name *") },
-          placeholder = { Text("e.g., Texas-Rigged Senko") },
-          showSuggestionsWhenEmptyAndFocused = true,
-          textFieldModifier = Modifier.testTag("tackle_name_input"),
+        // Snap / Upload Lure Photo to Auto-Identify (Gemini Vision)
+        Surface(
+          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+          shape = RoundedCornerShape(14.dp),
+          border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+          modifier = Modifier.fillMaxWidth().testTag("lure_scanner_card"),
+        ) {
+          Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Icon(
+                Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+              )
+              Text(
+                text = "Snap / Upload Lure Photo to Auto-Identify",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+              )
+            }
+            if (lurePhotoUri != null) {
+              AsyncImage(
+                model = lurePhotoUri,
+                contentDescription = "Selected lure photo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(10.dp)),
+              )
+            }
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Button(
+                onClick = {
+                  val camOk =
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                      PackageManager.PERMISSION_GRANTED
+                  if (camOk) {
+                    showLureCameraX = true
+                  } else {
+                    lureCamPermLauncher.launch(Manifest.permission.CAMERA)
+                  }
+                },
+                enabled = !isScanningLure,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("snap_lure_photo_btn"),
+              ) {
+                Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Snap Lure")
+              }
+              OutlinedButton(
+                onClick = {
+                  lureGalleryPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                  )
+                },
+                enabled = !isScanningLure,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("upload_lure_photo_btn"),
+              ) {
+                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Upload")
+              }
+            }
+            if (isScanningLure) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text(
+                  text = "Identifying lure type, color & weight…",
+                  style = MaterialTheme.typography.labelMedium,
+                )
+              }
+            } else if (!lureScanStatus.isNullOrBlank()) {
+              Text(
+                text = lureScanStatus.orEmpty(),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+          }
+        }
+
+        Row(
           modifier = Modifier.fillMaxWidth(),
-        )
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          LureIllustrationBadge(
+            kind = inferLureVisualKind(name, category),
+            colorHint = colorPattern,
+          )
+          PredictiveTextField(
+            value = name,
+            onValueChange = { name = it },
+            suggestions =
+              listOf(
+                "Texas-Rigged Senko",
+                "Green Pumpkin Ned Rig",
+                "Chatterbait Bladed Jig",
+                "White Willow Spinnerbait",
+                "Hollow-Body Topwater Frog",
+                "Popping Cork + Shrimp",
+                "Gold Spoon",
+                "Squarebill Crankbait",
+                "Deep Diving Crankbait",
+                "Paddle-Tail Swimbait",
+                "Tube Jig",
+              ),
+            label = { Text("Lure Name *") },
+            placeholder = { Text("e.g., Texas-Rigged Senko") },
+            showSuggestionsWhenEmptyAndFocused = true,
+            textFieldModifier = Modifier.testTag("tackle_name_input"),
+            modifier = Modifier.weight(1f),
+          )
+        }
         PredictiveTextField(
           value = colorPattern,
           onValueChange = { colorPattern = it },
@@ -964,6 +1533,23 @@ private fun AddTackleDialog(
     },
     dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
   )
+
+  if (showLureCameraX) {
+    CatchCameraXDialog(
+      onPhotoCaptured = { uri ->
+        showLureCameraX = false
+        runLureVisionScan(uri)
+      },
+      onFallbackSystemCamera = {
+        val dir = File(context.cacheDir, "camera_photos").apply { mkdirs() }
+        val file = File(dir, "lure_cam_${UUID.randomUUID()}.jpg")
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        pendingSystemCamUri = uri
+        lureSystemCameraLauncher.launch(uri)
+      },
+      onDismiss = { showLureCameraX = false },
+    )
+  }
 }
 
 @Composable

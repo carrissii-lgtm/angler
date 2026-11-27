@@ -1022,6 +1022,39 @@ fun LogCatchDialog(
           }
         }
 
+        if (viewModel.isSignedIn && !isLocationPrivate) {
+          Surface(
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth().testTag("quick_share_club_toggle_card"),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                  text = "Share to Anglers Club",
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.Bold,
+                )
+                Text(
+                  text = "3–5 mi GPS fuzzing + 100% EXIF GPS metadata scrubbed from fish photo",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Switch(
+                checked = shareToCommunity,
+                onCheckedChange = { shareToCommunity = it },
+                modifier = Modifier.testTag("quick_share_community_switch"),
+              )
+            }
+          }
+        }
+
         // Giant Wet-Hand 1-Tap Save Button
         Button(
           onClick = {

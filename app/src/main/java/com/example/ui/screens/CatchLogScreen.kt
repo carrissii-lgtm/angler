@@ -14,10 +14,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -113,7 +116,10 @@ fun CatchLogScreen(
   var depthFilter by remember { mutableStateOf("ALL") } // ALL, DEEP, SHALLOW
   var seaweedOnly by remember { mutableStateOf(false) }
 
+  val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
   Scaffold(
+    contentWindowInsets = WindowInsets(0, 0, 0, 0),
     floatingActionButton = {
       ExtendedFloatingActionButton(
         onClick = onOpenLogCatch,
@@ -123,11 +129,16 @@ fun CatchLogScreen(
         contentColor = MaterialTheme.colorScheme.onSecondary,
         modifier = Modifier.testTag("log_catch_fab"),
       )
-    }
+    },
   ) { innerPadding ->
     LazyColumn(
       modifier = Modifier.fillMaxSize().padding(bottom = innerPadding.calculateBottomPadding()),
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+      contentPadding =
+        PaddingValues(
+          start = 16.dp,
+          end = 16.dp,
+          bottom = 128.dp + navBarBottomPadding,
+        ),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       item {

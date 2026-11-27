@@ -1,4 +1,18 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+// - /users/{userId}/catches/{catchId}: Private personal catch logs (owner-only CRUD)
+// - /users/{userId}/waypoints/{waypointId}: Private fishing waypoints & structure pins (owner-only CRUD)
+// - /users/{userId}/tackle/{tackleId}: Private smart tacklebox items (owner-only CRUD)
+// - /users/{userId}/guide_trips/{tripId}: Private charter/guide trip notes (owner-only CRUD)
+// - /users/{userId}/blocked/{blockedUid}: Private blocked-user list (owner-only read/write)
+// - /reports/{reportId}: Write-only UGC/AI moderation reports by signed-in users
+// - /community_catches/{postId}: Public fuzzed community catch posts; optional EXIF-scrubbed
+//   photoBase64 string (0..200000 chars), coordinateFuzzed == true, verifiedCatch == false on create
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
     // Global safety net
@@ -135,6 +149,7 @@ service cloud.firestore {
         data.hasSeaweed is bool &&
         isValidString(data.weatherSummary, 0, 140) &&
         isValidString(data.notes, 0, 500) &&
+        (!('photoBase64' in data) || isValidString(data.photoBase64, 0, 200000)) &&
         data.caughtAtMillis is int && data.caughtAtMillis > 0 &&
         data.caughtAtMillis <= request.time.toMillis() + 86400000 &&
         data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 100000 &&
@@ -312,8 +327,8 @@ service cloud.firestore {
                          'weightLbs', 'lengthIn', 'regionLabel', 'mapChartId', 'relX', 'relY',
                          'fuzzedLat', 'fuzzedLon', 'coordinateFuzzed', 'verifiedCatch',
                          'rod', 'reel', 'line', 'lure', 'deepWater', 'hasSeaweed',
-                         'weatherSummary', 'notes', 'caughtAtMillis', 'likesCount', 'likedBy',
-                         'createdAt', 'updatedAt'
+                         'weatherSummary', 'notes', 'photoBase64', 'caughtAtMillis',
+                         'likesCount', 'likedBy', 'createdAt', 'updatedAt'
                        ]) &&
                        isValidCommunityCatch(incoming());
       allow update: if isSignedIn() &&

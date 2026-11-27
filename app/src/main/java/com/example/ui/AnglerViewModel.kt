@@ -53,10 +53,12 @@ import com.example.data.repository.FishVisionRepository
 import com.example.data.repository.FishingGuideAdvice
 import com.example.data.repository.FishingGuideAiRepository
 import com.example.data.repository.LOCAL_GUEST_UID
+import com.example.data.repository.LureVisionIdentification
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
@@ -212,7 +214,7 @@ data class MapFocusTarget(
   val label: String,
   val latitude: Double,
   val longitude: Double,
-  val zoom: Double = 13.5,
+  val zoom: Double = 14.2,
   val version: Int = 0,
 )
 
@@ -701,7 +703,7 @@ class AnglerViewModel(
         label = OfflineCharts.charts.first().name,
         latitude = OfflineCharts.charts.first().centerLat,
         longitude = OfflineCharts.charts.first().centerLon,
-        zoom = 13.5,
+        zoom = 14.2,
         version = 0,
       )
     )
@@ -906,7 +908,7 @@ class AnglerViewModel(
         label = chart.name,
         latitude = chart.centerLat,
         longitude = chart.centerLon,
-        zoom = 13.5,
+        zoom = 14.2,
         version = _mapFocusTarget.value.version + 1,
       )
     _waterBodyIntelState.value =
@@ -939,7 +941,7 @@ class AnglerViewModel(
             label = label,
             latitude = lat,
             longitude = lon,
-            zoom = 12.5,
+            zoom = 14.0,
             version = _mapFocusTarget.value.version + 1,
           )
         val liveWeather = repository.fetchLiveWeather(label, lat, lon)
@@ -989,9 +991,11 @@ class AnglerViewModel(
             label = geoLabel,
             latitude = coords.first,
             longitude = coords.second,
-            zoom = 11.5,
+            zoom = 14.0,
             version = _mapFocusTarget.value.version + 1,
           )
+        // Hydrate cached Spot Intel from disk in 0s right away before waiting on network
+        fetchDynamicWaterBodyIntel(geoLabel, coords.first, coords.second, _weather.value, forceRefresh = false)
         val liveWeather = repository.fetchLiveWeather(geoLabel, coords.first, coords.second)
         applyWeather(liveWeather)
         _isLoadingWeather.value = false
@@ -1009,7 +1013,7 @@ class AnglerViewModel(
           label = water.name,
           latitude = water.latitude,
           longitude = water.longitude,
-          zoom = 14.0,
+          zoom = 14.5,
           version = _mapFocusTarget.value.version + 1,
         )
       val liveWeather = repository.fetchLiveWeather(water.name, water.latitude, water.longitude)
@@ -1041,9 +1045,10 @@ class AnglerViewModel(
           label = geoLabel,
           latitude = coords.first,
           longitude = coords.second,
-          zoom = 12.0,
+          zoom = 14.2,
           version = _mapFocusTarget.value.version + 1,
         )
+      fetchDynamicWaterBodyIntel(geoLabel, coords.first, coords.second, _weather.value, forceRefresh = false)
       val liveWeather = repository.fetchLiveWeather(geoLabel, coords.first, coords.second)
       applyWeather(liveWeather)
       _isLoadingWeather.value = false
@@ -1066,9 +1071,10 @@ class AnglerViewModel(
           label = geoLabel,
           latitude = lat,
           longitude = lon,
-          zoom = _mapFocusTarget.value.zoom.coerceAtLeast(11.5),
+          zoom = _mapFocusTarget.value.zoom.coerceAtLeast(13.8),
           version = _mapFocusTarget.value.version + 1,
         )
+      fetchDynamicWaterBodyIntel(geoLabel, lat, lon, _weather.value, forceRefresh = false)
       val liveWeather = repository.fetchLiveWeather(geoLabel, lat, lon)
       applyWeather(liveWeather)
       _statusBanner.value = "Loaded nearby waters, species & tackle for $geoLabel"
@@ -1155,8 +1161,21 @@ class AnglerViewModel(
           if (LastGoodSpotCache.shouldReplaceDisplayed(displayedIntel(), cached)) {
             _waterBodyIntelState.value = UiState.Success(cached)
           }
-          // If the in-memory cache is already OSM, still return; otherwise fall through to disk/network.
-          if (LastGoodSpotCache.isOsmQuality(cached)) return
+          // If the in-memory cache already has OSM waters + species, return in 0s.
+          if (LastGoodSpotCache.isOsmQuality(cached) && cached.species.isNotEmpty()) return
+        }
+      }
+      // Check persistent disk cache BEFORE launching any 10-15s network fetch so Spot Intel opens in 0s!
+      lastGoodOsmFallback(label, lat, lon)?.let { diskCached ->
+        val matchesArea =
+          LastGoodSpotCache.areaKey(diskCached.latitude, diskCached.longitude) ==
+            LastGoodSpotCache.areaKey(lat, lon) ||
+            hypot(diskCached.latitude - lat, diskCached.longitude - lon) <= 0.35 ||
+            diskCached.locationName.equals(label, ignoreCase = true)
+        if (matchesArea && LastGoodSpotCache.isOsmQuality(diskCached)) {
+          locationIntelCache[cacheKey] = diskCached
+          _waterBodyIntelState.value = UiState.Success(diskCached)
+          if (diskCached.species.isNotEmpty()) return
         }
       }
     }
@@ -1828,6 +1847,14 @@ class AnglerViewModel(
         _actionError.value = e.localizedMessage ?: "Could not delete waypoint."
       }
     }
+  }
+
+  suspend fun identifyLurePhoto(context: Context, uri: Uri): Result<LureVisionIdentification> {
+    if (!canAccessFeature(ProFeature.AI_GUIDE_AND_VISION)) {
+      openProPaywall(ProFeature.AI_GUIDE_AND_VISION)
+      return Result.failure(IllegalStateException("AnglerIQ Pro required for AI Lure Vision."))
+    }
+    return guideAiRepository.identifyLureFromUri(context, uri)
   }
 
   fun saveTackle(item: TackleItem, onDone: () -> Unit = {}) {

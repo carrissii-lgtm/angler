@@ -139,6 +139,7 @@ data class CommunityCatchPost(
   val fuzzedLon: Double? = null,
   val coordinateFuzzed: Boolean = true,
   val verifiedCatch: Boolean = true,
+  val photoBase64: String? = null,
   val rod: String = "",
   val reel: String = "",
   val line: String = "",

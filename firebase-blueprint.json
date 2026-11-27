@@ -146,6 +146,7 @@
         "hasSeaweed": { "type": "boolean" },
         "weatherSummary": { "type": "string" },
         "notes": { "type": "string" },
+        "photoBase64": { "type": "string", "description": "Optional EXIF-scrubbed base64 JPEG thumbnail (0-200,000 chars)" },
         "caughtAtMillis": { "type": "integer" },
         "likesCount": { "type": "integer" },
         "likedBy": { "type": "array" },

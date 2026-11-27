@@ -191,40 +191,67 @@ test("Owner can manage waypoints (FISHED, WANT_TO_FISH, STRUCTURE), tackle, and 
   );
 });
 
-test("Community catches: visibility filter enforced, author create/delete, and any signed-in angler can like", async () => {
+test("Community catches: visibility filter enforced, optional photoBase64 validated, author create/delete, and any signed-in angler can like", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const now = new Date(Date.now() - 2000);
 
+  const basePost = {
+    authorId: ALICE_UID,
+    anglerName: "Alice M.",
+    visibility: "public",
+    speciesName: "Smallmouth Bass",
+    weightLbs: 4.1,
+    lengthIn: 18.5,
+    regionLabel: "Clearwater Basin (Fuzzed)",
+    mapChartId: "clearwater_reservoir",
+    relX: 0.52,
+    relY: 0.44,
+    fuzzedLat: 38.94,
+    fuzzedLon: -120.03,
+    coordinateFuzzed: true,
+    verifiedCatch: false,
+    rod: "7'0\" Med-Light",
+    reel: "2500 Spin",
+    line: "8lb Fluoro",
+    lure: "Ned Rig",
+    deepWater: true,
+    hasSeaweed: false,
+    weatherSummary: "61F • Rising 30.15 inHg",
+    notes: "Holding off deep rocky reef.",
+    caughtAtMillis: Date.now() - 3000,
+    likesCount: 0,
+    likedBy: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  // Post without photoBase64 succeeds
   await assertSucceeds(
-    aliceDb.collection("community_catches").doc("post_1").set({
-      authorId: ALICE_UID,
-      anglerName: "Alice M.",
-      visibility: "public",
-      speciesName: "Smallmouth Bass",
-      weightLbs: 4.1,
-      lengthIn: 18.5,
-      regionLabel: "Clearwater Basin (Fuzzed)",
-      mapChartId: "clearwater_reservoir",
-      relX: 0.52,
-      relY: 0.44,
-      fuzzedLat: 38.94,
-      fuzzedLon: -120.03,
-      coordinateFuzzed: true,
+    aliceDb.collection("community_catches").doc("post_1").set(basePost)
+  );
+
+  // Self-minted verifiedCatch == true fails
+  await assertFails(
+    aliceDb.collection("community_catches").doc("post_spoof_verified").set({
+      ...basePost,
       verifiedCatch: true,
-      rod: "7'0\" Med-Light",
-      reel: "2500 Spin",
-      line: "8lb Fluoro",
-      lure: "Ned Rig",
-      deepWater: true,
-      hasSeaweed: false,
-      weatherSummary: "61F • Rising 30.15 inHg",
-      notes: "Holding off deep rocky reef.",
-      caughtAtMillis: Date.now() - 3000,
-      likesCount: 0,
-      likedBy: [],
-      createdAt: now,
-      updatedAt: now,
+    })
+  );
+
+  // Post with EXIF-scrubbed photoBase64 thumbnail (<= 200,000 chars) succeeds
+  await assertSucceeds(
+    aliceDb.collection("community_catches").doc("post_with_photo").set({
+      ...basePost,
+      photoBase64: "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2Q==",
+    })
+  );
+
+  // Oversized photoBase64 (> 200,000 chars) fails
+  await assertFails(
+    aliceDb.collection("community_catches").doc("post_oversized_photo").set({
+      ...basePost,
+      photoBase64: "A".repeat(200001),
     })
   );
 
@@ -234,12 +261,27 @@ test("Community catches: visibility filter enforced, author create/delete, and a
   );
   await assertFails(bobDb.collection("community_catches").get());
 
-  // Bob can like Alice's post
+  // Bob can like Alice's posts (both without and with photoBase64)
   await assertSucceeds(
     bobDb.collection("community_catches").doc("post_1").update({
       likesCount: 1,
       likedBy: [BOB_UID],
       updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("community_catches").doc("post_with_photo").update({
+      likesCount: 1,
+      likedBy: [BOB_UID],
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Post-hoc photoBase64 mutation fails even for author
+  await assertFails(
+    aliceDb.collection("community_catches").doc("post_with_photo").update({
+      photoBase64: "swapped_after_likes",
+      updatedAt: new Date(Date.now() - 300),
     })
   );
 
@@ -252,6 +294,7 @@ test("Community catches: visibility filter enforced, author create/delete, and a
   );
   await assertFails(bobDb.collection("community_catches").doc("post_1").delete());
 
-  // Alice can delete her own post
+  // Alice can delete her own posts
   await assertSucceeds(aliceDb.collection("community_catches").doc("post_1").delete());
+  await assertSucceeds(aliceDb.collection("community_catches").doc("post_with_photo").delete());
 });

@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Phishing
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Sensors
@@ -131,6 +132,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.billing.ProFeature
 import com.example.data.local.ImportedSonarContourTrack
 import com.example.data.remote.BoatRampAccess
+import com.example.data.remote.frontBiteHud
 import com.example.data.remote.mapHeaderWeatherLine
 import com.example.data.remote.BuiltInStructure
 import com.example.data.remote.CatchRecord
@@ -800,7 +802,7 @@ fun StructureMapScreen(
               onValueChange = { searchPlaceText = it },
               suggestions = mapPlaceSuggestions,
               label = { Text("Search spot, lake, or river") },
-              placeholder = { Text("e.g., McGregor Square, Clearwater Lake…") },
+              placeholder = { Text("e.g., Lake Conroe, Buffalo Bayou, Galveston Bay…") },
               leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
               extraTrailingIcon = {
                 if (isSearchingMap) {
@@ -834,6 +836,109 @@ fun StructureMapScreen(
               textFieldModifier = Modifier.testTag("map_search_input"),
               modifier = Modifier.fillMaxWidth(),
             )
+          }
+        }
+      }
+
+      // Crisp Front Bite HUD Strip: WHEN (Peak Bite Window) + HOW (Condition Bite Pace) at a glance
+      if (!showSearchBar) {
+        val biteHud = remember(weather, selectedPlanDayIndex) { weather.frontBiteHud(selectedPlanDayIndex) }
+        val hudBadgeColor =
+          when (biteHud.biteRating) {
+            "Prime" -> MaterialTheme.colorScheme.tertiary
+            "Caution", "Slow" -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.primary
+          }
+        Surface(
+          color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+          shape = RoundedCornerShape(16.dp),
+          border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+          tonalElevation = 2.dp,
+          modifier =
+            Modifier.fillMaxWidth()
+              .clickable { showWeatherDashboard = true }
+              .testTag("front_bite_hud_pill"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Surface(
+              color = hudBadgeColor.copy(alpha = 0.16f),
+              shape = RoundedCornerShape(10.dp),
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Bolt,
+                  contentDescription = null,
+                  tint = hudBadgeColor,
+                  modifier = Modifier.size(14.dp),
+                )
+                Text(
+                  text = "${biteHud.biteScore}",
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = hudBadgeColor,
+                )
+              }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Schedule,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(13.dp),
+                )
+                Text(
+                  text = "Peak Window: ${biteHud.peakWindowTime}",
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.onSurface,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+              Text(
+                text = biteHud.bitePaceLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            Surface(
+              color = MaterialTheme.colorScheme.secondaryContainer,
+              shape = RoundedCornerShape(50),
+              onClick = {
+                onNavigateToLogCatch(
+                  CatchDraftPreFill(
+                    locationName = mapFocusTarget.label,
+                    latitude = curLat,
+                    longitude = curLon,
+                    mapChartId = selectedChart.id,
+                  )
+                )
+              },
+              modifier = Modifier.testTag("front_hud_quick_log_btn"),
+            ) {
+              Text(
+                text = "+ Log",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+              )
+            }
           }
         }
       }

@@ -77,23 +77,23 @@ fun WeatherTideSolunarSheet(
       selectedDayIndex.coerceIn(0, (weather.dailyForecasts.size - 1).coerceAtLeast(0))
     )
   val isToday = selectedDayIndex == 0 || selectedDay == null
-  val activeTide = if (isToday) weather.tideForecast else selectedDay!!.tideForecast
-  val activeSolunar = if (isToday) weather.solunarTable else selectedDay!!.solunarTable
-  val activeBiteWindows = if (isToday) weather.biteWindows else selectedDay!!.biteWindows
-  val activeBiteScore = if (isToday) weather.biteScore else selectedDay!!.biteScore
-  val activeBiteRating = if (isToday) weather.biteRating else selectedDay!!.biteRating
-  val activeMoonPhase = if (isToday) weather.moonPhase else selectedDay!!.moonPhase
-  val activeMoonIllum = if (isToday) weather.moonIlluminationPercent else selectedDay!!.moonIlluminationPercent
-  val activePressureInHg = if (isToday) weather.pressureInHg else selectedDay!!.pressureInHg
-  val activePressureTrend = if (isToday) weather.pressureTrend else selectedDay!!.pressureTrend
-  val activeFrontPhase = if (isToday) weather.frontPhase else selectedDay!!.frontPhase
-  val activeWindMph = if (isToday) weather.windSpeedMph else selectedDay!!.windSpeedMph
-  val activeGustsMph = if (isToday) weather.windGustsMph else selectedDay!!.windGustsMph
-  val activeWindDir = if (isToday) weather.windDirection else selectedDay!!.windDirection
+  val activeTide = if (isToday) weather.tideForecast else selectedDay.tideForecast
+  val activeSolunar = if (isToday) weather.solunarTable else selectedDay.solunarTable
+  val activeBiteWindows = if (isToday) weather.biteWindows else selectedDay.biteWindows
+  val activeBiteScore = if (isToday) weather.biteScore else selectedDay.biteScore
+  val activeBiteRating = if (isToday) weather.biteRating else selectedDay.biteRating
+  val activeMoonPhase = if (isToday) weather.moonPhase else selectedDay.moonPhase
+  val activeMoonIllum = if (isToday) weather.moonIlluminationPercent else selectedDay.moonIlluminationPercent
+  val activePressureInHg = if (isToday) weather.pressureInHg else selectedDay.pressureInHg
+  val activePressureTrend = if (isToday) weather.pressureTrend else selectedDay.pressureTrend
+  val activeFrontPhase = if (isToday) weather.frontPhase else selectedDay.frontPhase
+  val activeWindMph = if (isToday) weather.windSpeedMph else selectedDay.windSpeedMph
+  val activeGustsMph = if (isToday) weather.windGustsMph else selectedDay.windGustsMph
+  val activeWindDir = if (isToday) weather.windDirection else selectedDay.windDirection
   val activeWaterTemp =
     if (isToday && sonarWaterTempF != null) sonarWaterTempF
     else if (isToday) weather.estimatedWaterTempF
-    else selectedDay!!.estimatedWaterTempF
+    else selectedDay.estimatedWaterTempF
 
   ModalBottomSheet(onDismissRequest = onDismiss) {
     Column(
@@ -151,7 +151,7 @@ fun WeatherTideSolunarSheet(
             }
           }
           Text(
-            text = "${weather.locationLabel} • ${if (isToday) weather.conditionLabel else selectedDay!!.conditionLabel}",
+            text = "${weather.locationLabel} • ${if (isToday) weather.conditionLabel else selectedDay.conditionLabel}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -247,7 +247,7 @@ fun WeatherTideSolunarSheet(
               color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             Text(
-              text = if (isToday) weather.frontSummary else selectedDay!!.planningTip,
+              text = if (isToday) weather.frontSummary else selectedDay.planningTip,
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
             )
@@ -277,6 +277,93 @@ fun WeatherTideSolunarSheet(
         }
       }
 
+      // Peak Bite Windows — placed immediately below Bite Score Hero Card
+      if (activeBiteWindows.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = "Best Bite Windows",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+          )
+          activeBiteWindows.forEach { window ->
+            Surface(
+              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+              shape = RoundedCornerShape(14.dp),
+              border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Row(
+                modifier = Modifier.padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Icon(
+                  Icons.Rounded.Schedule,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(20.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                  ) {
+                    Text(window.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                      text = window.rating,
+                      style = MaterialTheme.typography.labelSmall,
+                      fontWeight = FontWeight.Bold,
+                      color = MaterialTheme.colorScheme.primary,
+                    )
+                  }
+                  Text(window.timeRange, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                  Text(
+                    window.reason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Solunar Feeding Windows — right after Best Bite Windows, above 2x2 Telemetry & Tide Curve
+      Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(
+          modifier = Modifier.padding(14.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Icon(
+              Icons.Rounded.WbSunny,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.tertiary,
+              modifier = Modifier.size(18.dp),
+            )
+            Text(
+              text = "Solunar Feeding Windows",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+            )
+          }
+          SolunarRow("Sunrise / Sunset", "${activeSolunar.sunrise}  •  ${activeSolunar.sunset}")
+          SolunarRow("Major (Moon Overhead)", activeSolunar.moonOverheadMajor, highlight = true)
+          SolunarRow("Major (Moon Underfoot)", activeSolunar.moonUnderfootMajor, highlight = true)
+          SolunarRow("Minor (Moonrise)", activeSolunar.moonriseMinor)
+          SolunarRow("Minor (Moonset)", activeSolunar.moonsetMinor)
+        }
+      }
+
       // 2x2 Telemetry Cards
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -287,9 +374,11 @@ fun WeatherTideSolunarSheet(
           label = "Air & Water Temp",
           primary =
             if (isToday) "${weather.airTempF.roundToInt()}°F / ${activeWaterTemp.roundToInt()}°F"
-            else "${selectedDay!!.highTempF.roundToInt()}° / ${activeWaterTemp.roundToInt()}°F",
+            else "${selectedDay.highTempF.roundToInt()}° / ${activeWaterTemp.roundToInt()}°F",
           secondary =
             if (isToday && sonarWaterTempF != null) "Live Sonar Transducer"
+            else if (isToday && selectedDay != null)
+              "Today ${selectedDay.highTempF.roundToInt()}°/${selectedDay.lowTempF.roundToInt()}°F • Est. water"
             else "Est. surface water temp",
           modifier = Modifier.weight(1f),
         )
@@ -415,93 +504,6 @@ fun WeatherTideSolunarSheet(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
-        }
-      }
-
-      // Solunar Feeding Table
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Column(
-          modifier = Modifier.padding(14.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            Icon(
-              Icons.Rounded.WbSunny,
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.tertiary,
-              modifier = Modifier.size(18.dp),
-            )
-            Text(
-              text = "Solunar Feeding Windows",
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Bold,
-            )
-          }
-          SolunarRow("Sunrise / Sunset", "${activeSolunar.sunrise}  •  ${activeSolunar.sunset}")
-          SolunarRow("Major (Moon Overhead)", activeSolunar.moonOverheadMajor, highlight = true)
-          SolunarRow("Major (Moon Underfoot)", activeSolunar.moonUnderfootMajor, highlight = true)
-          SolunarRow("Minor (Moonrise)", activeSolunar.moonriseMinor)
-          SolunarRow("Minor (Moonset)", activeSolunar.moonsetMinor)
-        }
-      }
-
-      // Peak Bite Windows
-      if (activeBiteWindows.isNotEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(
-            text = "Best Bite Windows",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-          )
-          activeBiteWindows.forEach { window ->
-            Surface(
-              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-              shape = RoundedCornerShape(14.dp),
-              border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Row(
-                modifier = Modifier.padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Icon(
-                  Icons.Rounded.Schedule,
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.primary,
-                  modifier = Modifier.size(20.dp),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                  ) {
-                    Text(window.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    Text(
-                      text = window.rating,
-                      style = MaterialTheme.typography.labelSmall,
-                      fontWeight = FontWeight.Bold,
-                      color = MaterialTheme.colorScheme.primary,
-                    )
-                  }
-                  Text(window.timeRange, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                  Text(
-                    window.reason,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                }
-              }
-            }
-          }
         }
       }
 

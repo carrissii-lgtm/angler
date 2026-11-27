@@ -885,7 +885,7 @@ object SolunarCalculator {
     }
   }
 
-  private fun buildDailyPlanningTip(
+  internal fun buildDailyPlanningTip(
     frontPhase: String,
     rainIntensity: String,
     windMax: Double,
@@ -908,7 +908,7 @@ object SolunarCalculator {
         "Balanced pattern — focus dawn/dusk ($majorWindow) along wind-kissed points and drop-offs."
     }
 
-  private fun computeBiteScore(
+  internal fun computeBiteScore(
     frontPhase: String,
     pressureTrend: String,
     cloudCoverPercent: Int,
@@ -1186,6 +1186,72 @@ fun WeatherConditions.mapHeaderWeatherLine(): String {
   if (!isLive) return "$core • Offline"
   val stamp = DateFormat.getTimeInstance(DateFormat.SHORT, Locale.getDefault()).format(Date(fetchedAtMillis))
   return "$core • as of $stamp"
+}
+
+data class FrontBiteHudInfo(
+  val peakWindowTime: String,
+  val bitePaceLabel: String,
+  val biteScore: Int,
+  val biteRating: String,
+)
+
+fun WeatherConditions.frontBiteHud(
+  selectedDayIndex: Int = 0,
+  currentHourOfDay: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
+): FrontBiteHudInfo {
+  val plannedDay =
+    if (selectedDayIndex > 0) dailyForecasts.getOrNull(selectedDayIndex) else null
+  val windows = plannedDay?.biteWindows?.ifEmpty { biteWindows } ?: biteWindows
+  val chosenWindow =
+    if (plannedDay != null) {
+      windows.firstOrNull { it.rating.equals("Peak", ignoreCase = true) }?.timeRange
+        ?: windows.firstOrNull()?.timeRange
+        ?: plannedDay.majorBiteWindow
+    } else {
+      val upcomingIdx =
+        when {
+          currentHourOfDay < 10 -> 0
+          currentHourOfDay < 15 -> 1
+          else -> 2
+        }
+      val upcoming = windows.getOrNull(upcomingIdx)
+      val peak = windows.firstOrNull { it.rating.equals("Peak", ignoreCase = true) }
+      (upcoming?.takeIf { it.rating != "Fair" } ?: peak ?: upcoming)?.timeRange ?: majorBiteWindow
+    }
+
+  val refAir = plannedDay?.highTempF ?: airTempF
+  val refWater = plannedDay?.estimatedWaterTempF ?: estimatedWaterTempF
+  val refFront = plannedDay?.frontPhase ?: frontPhase
+  val refCloud = plannedDay?.cloudCoverPercent ?: cloudCoverPercent
+  val refRain = plannedDay?.rainIntensity ?: rainIntensity
+  val refWind = plannedDay?.windSpeedMph ?: windSpeedMph
+  val refScore = plannedDay?.biteScore ?: biteScore
+  val refRating = plannedDay?.biteRating ?: biteRating
+
+  val pace =
+    when {
+      refRain == "Heavy Rain" || refWind >= 20.0 ->
+        "Rough • Sheltered Slow Bottom Bite"
+      refFront.contains("After Cold", ignoreCase = true) || refAir < 54.0 || refWater < 55.0 ->
+        "Cold • Slow Finesse Bite"
+      refFront.contains("Before a Front", ignoreCase = true) ->
+        "Warming Pre-Front • Fast Aggressive Bite"
+      refFront.contains("Warm-Up", ignoreCase = true) ->
+        "Warming • Fast Aggressive Bite"
+      refFront.contains("Heat", ignoreCase = true) || refAir >= 90.0 ->
+        "Hot • Deep Shade & Low-Light Bite"
+      refCloud >= 60 || refRain == "Light Rain" ->
+        "Overcast • Active Moving-Bait Bite"
+      else ->
+        "Steady • Dawn/Dusk Reaction Bite"
+    }
+
+  return FrontBiteHudInfo(
+    peakWindowTime = chosenWindow,
+    bitePaceLabel = pace,
+    biteScore = refScore,
+    biteRating = refRating,
+  )
 }
 
 /** In-memory current-weather cache. One cell at a time; 15-minute TTL. */

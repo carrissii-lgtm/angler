@@ -66,6 +66,37 @@ data class FishingGuideAdvice(
   val resolvedLongitude: Double?,
 )
 
+data class LureVisionIdentification(
+  val isLureDetected: Boolean = true,
+  val name: String,
+  val category: String, // "Soft Plastic", "Jig", "Crankbait", "Topwater", "Spinner / Spoon"
+  val colorPattern: String,
+  val weightOz: String,
+  val targetDepth: String, // "SHALLOW", "MID", "DEEP"
+  val weedless: Boolean,
+  val clarityMatch: String, // "ALL", "CLEAR", "STAINED", "MURKY"
+  val bestUseTip: String,
+)
+
+/**
+ * Lightweight per-session fair-use guard so rapid duplicate taps don't burn Gemini quota.
+ */
+object AiFairUseGuard {
+  private const val WINDOW_MS = 60 * 60 * 1000L
+  private const val MAX_REQUESTS_PER_HOUR = 45
+  private val recentTimestamps = ArrayDeque<Long>()
+
+  @Synchronized
+  fun tryAcquire(nowMillis: Long = System.currentTimeMillis()): Boolean {
+    while (recentTimestamps.isNotEmpty() && nowMillis - recentTimestamps.first() > WINDOW_MS) {
+      recentTimestamps.removeFirst()
+    }
+    if (recentTimestamps.size >= MAX_REQUESTS_PER_HOUR) return false
+    recentTimestamps.addLast(nowMillis)
+    return true
+  }
+}
+
 class FishingGuideAiRepository {
 
   private val adviceSchema =
@@ -75,14 +106,14 @@ class FishingGuideAiRepository {
           "resolvedLocationLabel" to
             Schema.string(
               description =
-                "The target fishing destination, city landmark, or water body discussed (e.g., McGregor Square / South Platte River, Denver CO)."
+                "The target fishing destination, city landmark, or water body discussed (e.g., Buffalo Bayou, Lake Conroe, or Schuylkill River)."
             ),
           "headline" to
             Schema.string(description = "Short, actionable 4-8 word headline summarizing the briefing."),
           "spotSummary" to
             Schema.string(
               description =
-                "Clear explanation of what is at that spot. If it is an urban place like McGregor Square, clarify that it is a plaza/landmark and point out the closest real fishable rivers, lakes, or ponds nearby, plus structure, depth, and species."
+                "Clear explanation of what is at that spot. If it is a dry urban landmark, clarify that and point out the closest real fishable rivers, lakes, bayous, or ponds nearby, plus structure, depth, and species."
             ),
           "targetSpecies" to
             Schema.array(
@@ -132,6 +163,134 @@ class FishingGuideAiRepository {
           responseSchema = this@FishingGuideAiRepository.adviceSchema
         },
     )
+  }
+
+  private val lureVisionSchema =
+    Schema.obj(
+      properties =
+        mapOf(
+          "isLureDetected" to
+            Schema.boolean(
+              description = "True if a fishing lure, soft plastic bait, rig, fly, float/popping cork, or terminal tackle is visible in the photo."
+            ),
+          "name" to
+            Schema.string(
+              description =
+                "Specific angler name of the lure/rig (e.g., 'Hollow-Body Topwater Frog', 'ChatterBait Bladed Jig', 'Squarebill Crankbait 1.5', 'Texas-Rigged Senko', 'Double-Willow Spinnerbait', 'Popping Cork + Shrimp Rig', 'Gold Weedless Spoon', 'Football Jig')."
+            ),
+          "category" to
+            Schema.enumeration(
+              values = listOf("Soft Plastic", "Jig", "Crankbait", "Topwater", "Spinner / Spoon"),
+              description = "Closest tacklebox category.",
+            ),
+          "colorPattern" to
+            Schema.string(
+              description =
+                "Color pattern visible on the lure (e.g., 'Green Pumpkin', 'Chartreuse / White', 'Black & Blue', 'Sexy Shad', 'Gold Flash', 'Watermelon Red', 'Red Craw')."
+            ),
+          "weightOz" to
+            Schema.string(
+              description =
+                "Estimated weight or length size label (e.g., '3/8 oz', '1/2 oz', '1/4 oz', '5 in')."
+            ),
+          "targetDepth" to
+            Schema.enumeration(
+              values = listOf("SHALLOW", "MID", "DEEP"),
+              description = "Primary water column zone this lure fishes best.",
+            ),
+          "weedless" to
+            Schema.boolean(
+              description = "True if the lure is rigged weedless, hollow-body, skirted with weedguard, or single-hook grass-friendly; false if exposed trebles."
+            ),
+          "clarityMatch" to
+            Schema.enumeration(
+              values = listOf("ALL", "CLEAR", "STAINED", "MURKY"),
+              description = "Water clarity where this lure color & vibration profile excels.",
+            ),
+          "bestUseTip" to
+            Schema.string(
+              description = "Concise 1-sentence retrieve & target cover tip for the angler's tacklebox notes."
+            ),
+        ),
+    )
+
+  private val lureVisionModel by lazy {
+    Firebase.ai.generativeModel(
+      modelName = "gemini-3.8-flash",
+      generationConfig =
+        generationConfig {
+          responseMimeType = "application/json"
+          responseSchema = this@FishingGuideAiRepository.lureVisionSchema
+        },
+    )
+  }
+
+  suspend fun identifyLureFromUri(
+    context: Context,
+    photoUri: Uri,
+  ): Result<LureVisionIdentification> {
+    if (!AiFairUseGuard.tryAcquire()) {
+      return Result.failure(
+        IllegalStateException("Fair-use hourly AI scan limit reached. Wait a few minutes or enter lure details below.")
+      )
+    }
+    return try {
+      val bitmap =
+        withContext(Dispatchers.IO) { decodeScaledBitmap(context, photoUri, maxEdgePx = 1024) }
+          ?: return Result.failure(IllegalStateException("Could not decode the selected lure photo."))
+
+      val prompt =
+        "You are an expert tournament tackle specialist.\n" +
+          "Inspect this tacklebox photo and identify the fishing lure, soft plastic, jig, crankbait, spinnerbait, spoon, topwater frog, or popping cork rig.\n" +
+          "Examine body shape, diving bill/lip, metal blade (willow/Colorado/coffin chatter blade), skirt, hook style (offset EWG weedless, jighead + weedguard, trebles, hollow-body double hook), color pattern, and approximate size/weight.\n" +
+          "If no lure or tackle is visible, set isLureDetected=false."
+
+      val response =
+        withTimeout(45_000L) {
+          lureVisionModel.generateContent(
+            content {
+              image(bitmap)
+              text(prompt)
+            }
+          )
+        }
+      val jsonText =
+        response.text?.takeIf { it.isNotBlank() }
+          ?: return Result.failure(IllegalStateException("AI Vision returned an empty lure response."))
+      val json = JSONObject(jsonText)
+      val detected = json.optBoolean("isLureDetected", true)
+      val validCategories = listOf("Soft Plastic", "Jig", "Crankbait", "Topwater", "Spinner / Spoon")
+      val rawCat = json.optString("category", "Soft Plastic")
+      val category = validCategories.firstOrNull { it.equals(rawCat, ignoreCase = true) } ?: "Soft Plastic"
+      val rawDepth = json.optString("targetDepth", "MID").uppercase(Locale.US)
+      val depth = if (rawDepth in listOf("SHALLOW", "MID", "DEEP")) rawDepth else "MID"
+      val rawClarity = json.optString("clarityMatch", "ALL").uppercase(Locale.US)
+      val clarity = if (rawClarity in listOf("ALL", "CLEAR", "STAINED", "MURKY")) rawClarity else "ALL"
+
+      Result.success(
+        LureVisionIdentification(
+          isLureDetected = detected,
+          name = json.optString("name", if (detected) "Identified Lure" else "").trim(),
+          category = category,
+          colorPattern = json.optString("colorPattern", "Natural").trim().ifBlank { "Natural" },
+          weightOz = json.optString("weightOz", "3/8 oz").trim().ifBlank { "3/8 oz" },
+          targetDepth = depth,
+          weedless = json.optBoolean("weedless", false),
+          clarityMatch = clarity,
+          bestUseTip = json.optString("bestUseTip", "").trim(),
+        )
+      )
+    } catch (e: TimeoutCancellationException) {
+      Log.e(TAG, "Lure identification timed out", e)
+      recordNonFatalError(TAG, e, "Lure identification timed out")
+      Result.failure(IllegalStateException("Lure scan timed out. Please try again in good lighting."))
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Log.e(TAG, "Lure identification failed", e)
+      recordNonFatalError(TAG, e, "Lure identification failed")
+      Result.failure(e)
+    }
   }
 
   private val waterBodyIntelSchema =
@@ -734,6 +893,11 @@ class FishingGuideAiRepository {
     communityReports: List<CommunityCatchPost>,
     attachedPhotoUri: Uri? = null,
   ): Result<FishingGuideAdvice> {
+    if (!AiFairUseGuard.tryAcquire()) {
+      return Result.failure(
+        IllegalStateException("Fair-use hourly AI guide limit reached. Please wait a few minutes and try again.")
+      )
+    }
     return try {
       val mentionedPlace = extractDestinationPhrase(userQuery)
       val geocodedSpot =
@@ -823,7 +987,7 @@ class FishingGuideAiRepository {
         }
         appendLine()
         appendLine("Instructions:")
-        appendLine("1. Give genuinely practical, localized fishing advice. If the user asks about an urban plaza, ballpark, park, or city landmark (like McGregor Square in Denver), explain clearly what it is and recommend the closest real fishable waterways nearby (e.g., South Platte River / Confluence Park, Sloan's Lake, Cherry Creek / Chatfield), species present, and access notes.")
+        appendLine("1. Give genuinely practical, localized fishing advice. If the user asks about an urban plaza, ballpark, park, or city landmark, explain clearly what it is and recommend the closest real fishable waterways nearby, species present, and access notes.")
         appendLine("2. Prioritize lures from the user's Tacklebox when they match the weather, clarity, depth, and structure; otherwise recommend exact specific lures, colors, and complete Rod/Reel/Line setups.")
         appendLine("3. Keep 'spokenReply' crisp, friendly, and natural so Text-to-Speech sounds helpful on the water.")
       }

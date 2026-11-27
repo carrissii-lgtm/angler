@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,10 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -64,6 +70,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +107,7 @@ private data class LeaderboardEntry(
   val heaviestLbs: Double?,
   val totalLikes: Long,
   val topWaterBody: String,
+  val samplePhotoBase64: String? = null,
 )
 
 @Composable
@@ -172,6 +183,10 @@ fun CommunityScreen(
                 .maxByOrNull { it.value }
                 ?.key
                 .orEmpty(),
+            samplePhotoBase64 =
+              posts
+                .sortedByDescending { it.weightLbs ?: 0.0 }
+                .firstNotNullOfOrNull { it.photoBase64?.takeIf { b64 -> b64.isNotBlank() } },
           )
         }
         .sortedWith(
@@ -181,7 +196,10 @@ fun CommunityScreen(
         )
     }
 
+  val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
   Scaffold(
+    contentWindowInsets = WindowInsets(0, 0, 0, 0),
     floatingActionButton = {
       if (viewModel.isSignedIn && !isLocationPrivate) {
         ExtendedFloatingActionButton(
@@ -195,11 +213,16 @@ fun CommunityScreen(
           modifier = Modifier.testTag("community_share_btn"),
         )
       }
-    }
+    },
   ) { innerPadding ->
     LazyColumn(
       modifier = Modifier.fillMaxSize().padding(bottom = innerPadding.calculateBottomPadding()),
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+      contentPadding =
+        PaddingValues(
+          start = 16.dp,
+          end = 16.dp,
+          bottom = 128.dp + navBarBottomPadding,
+        ),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       item {
@@ -912,11 +935,24 @@ private fun PersonalStandingCard(
   }
 }
 
+private fun decodePhotoBase64OrNull(photoBase64: String?): ImageBitmap? {
+  if (photoBase64.isNullOrBlank()) return null
+  return try {
+    val bytes = Base64.decode(photoBase64, Base64.DEFAULT)
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+  } catch (_: Exception) {
+    null
+  }
+}
+
 @Composable
 private fun LeaderboardRowCard(
   rank: Int,
   entry: LeaderboardEntry,
 ) {
+  val thumbBitmap = remember(entry.anglerName, entry.samplePhotoBase64) {
+    decodePhotoBase64OrNull(entry.samplePhotoBase64)
+  }
   Card(
     shape = RoundedCornerShape(16.dp),
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -942,6 +978,14 @@ private fun LeaderboardRowCard(
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.ExtraBold,
           modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+      }
+      if (thumbBitmap != null) {
+        Image(
+          bitmap = thumbBitmap,
+          contentDescription = "${entry.anglerName} catch photo",
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
         )
       }
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -986,6 +1030,7 @@ private fun CommunityPostCard(
   val likedByMe = currentUserId in post.likedBy
   val isReleased = post.isCatchAndRelease()
   val cleanNotes = post.displayNotes()
+  val catchBitmap = remember(post.id, post.photoBase64) { decodePhotoBase64OrNull(post.photoBase64) }
 
   Card(
     shape = RoundedCornerShape(20.dp),
@@ -995,6 +1040,45 @@ private fun CommunityPostCard(
     modifier = Modifier.fillMaxWidth().testTag("community_post_${post.id}"),
   ) {
     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      if (catchBitmap != null) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+          Image(
+            bitmap = catchBitmap,
+            contentDescription = "Scrubbed catch photo of ${post.speciesName}",
+            contentScale = ContentScale.Crop,
+            modifier =
+              Modifier.fillMaxWidth()
+                .height(190.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .testTag("community_post_photo_${post.id}"),
+          )
+          Surface(
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Shield,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(12.dp),
+              )
+              Text(
+                text = "EXIF Scrubbed",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+            }
+          }
+        }
+      }
+
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,

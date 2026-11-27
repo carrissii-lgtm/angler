@@ -3,11 +3,16 @@ package com.example.data.repository
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.location.Location
 import android.location.LocationManager
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
+import android.util.Base64
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.example.data.local.CastlineDatabase
@@ -32,10 +37,12 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 import kotlin.coroutines.resume
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
@@ -278,6 +285,8 @@ class AnglerRepository(
 
     val generalRegion = record.locationName.substringAfterLast("•").trim().ifBlank { "Regional Waters" }
     val regionLabel = "${generalRegion.take(80)} (Zero-Leak Area)"
+    val scrubbedPhotoBase64 =
+      withContext(Dispatchers.IO) { encodeScrubbedThumbnailBase64(record.localPhotoPath) }
 
     val payload =
       mapOf(
@@ -295,6 +304,7 @@ class AnglerRepository(
         "fuzzedLon" to fuzzedLon,
         "coordinateFuzzed" to true,
         "verifiedCatch" to false,
+        "photoBase64" to scrubbedPhotoBase64,
         "rod" to record.rod.trim().take(80),
         "reel" to record.reel.trim().take(80),
         "line" to record.line.trim().take(80),
@@ -780,20 +790,147 @@ class AnglerRepository(
     }
   }
 
+  /**
+   * Re-encodes any captured/picked catch photo through [Bitmap.compress] so 100% of EXIF GPS,
+   * camera serial, and timestamp metadata tags are stripped on save.
+   */
   suspend fun copyPhotoToLocalStorage(context: Context, uri: Uri): String? =
-    withContext(Dispatchers.IO) {
-      try {
+    withContext(Dispatchers.IO) { scrubAndSavePhotoToStorage(context, uri) }
+
+  companion object {
+    internal const val MAX_COMMUNITY_PHOTO_BASE64_CHARS = 180_000
+
+    internal fun scrubAndSavePhotoToStorage(context: Context, uri: Uri): String? {
+      return try {
         val dir = File(context.filesDir, "catch_photos").apply { mkdirs() }
         val outFile = File(dir, "catch_${UUID.randomUUID()}.jpg")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-          FileOutputStream(outFile).use { output -> input.copyTo(output) }
+        val rotationDeg = readExifRotationDegrees(context, uri)
+        val decoded = decodeScaledUriBitmap(context, uri, maxEdgePx = 1440, rotationDegrees = rotationDeg)
+        if (decoded != null) {
+          FileOutputStream(outFile).use { output ->
+            decoded.compress(Bitmap.CompressFormat.JPEG, 86, output)
+          }
+          outFile.absolutePath
+        } else {
+          null
         }
-        outFile.absolutePath
       } catch (e: Exception) {
-        Log.e(TAG, "Failed to save catch photo locally", e)
+        Log.e(TAG, "Failed to save EXIF-scrubbed catch photo locally", e)
         null
       }
     }
+
+    private fun readExifRotationDegrees(context: Context, uri: Uri): Float {
+      return try {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+          val exif = ExifInterface(stream)
+          when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+          }
+        } ?: 0f
+      } catch (_: Exception) {
+        0f
+      }
+    }
+
+    private fun decodeScaledUriBitmap(
+      context: Context,
+      uri: Uri,
+      maxEdgePx: Int,
+      rotationDegrees: Float,
+    ): Bitmap? {
+      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      context.contentResolver.openInputStream(uri)?.use { stream ->
+        BitmapFactory.decodeStream(stream, null, bounds)
+      }
+      if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+      val longest = max(bounds.outWidth, bounds.outHeight)
+      var sampleSize = 1
+      while (longest / sampleSize > maxEdgePx * 2) {
+        sampleSize *= 2
+      }
+      val raw =
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+          BitmapFactory.decodeStream(stream, null, BitmapFactory.Options().apply { inSampleSize = sampleSize })
+        } ?: return null
+
+      val scale = (maxEdgePx.toFloat() / max(raw.width, raw.height).toFloat()).coerceAtMost(1f)
+      if (scale >= 1f && rotationDegrees == 0f) return raw
+      val matrix =
+        Matrix().apply {
+          if (scale < 1f) postScale(scale, scale)
+          if (rotationDegrees != 0f) postRotate(rotationDegrees)
+        }
+      return Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+    }
+
+    /**
+     * Produces a compact EXIF-free JPEG Base64 thumbnail suitable for Anglers Club posts.
+     * Re-encoding from decoded pixels guarantees zero EXIF GPS metadata.
+     */
+    internal fun encodeScrubbedThumbnailBase64(
+      localPhotoPath: String?,
+      maxEdgePx: Int = 460,
+      initialQuality: Int = 72,
+    ): String? {
+      if (localPhotoPath.isNullOrBlank()) return null
+      val file = File(localPhotoPath)
+      if (!file.exists() || !file.isFile) return null
+      return try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val longest = max(bounds.outWidth, bounds.outHeight)
+        var sampleSize = 1
+        while (longest / sampleSize > maxEdgePx * 2) {
+          sampleSize *= 2
+        }
+        val raw =
+          BitmapFactory.decodeFile(
+            file.absolutePath,
+            BitmapFactory.Options().apply { inSampleSize = sampleSize },
+          ) ?: return null
+        encodeBitmapToScrubbedBase64(raw, maxEdgePx = maxEdgePx, initialQuality = initialQuality)
+      } catch (_: Exception) {
+        null
+      }
+    }
+
+    internal fun encodeBitmapToScrubbedBase64(
+      source: Bitmap,
+      maxEdgePx: Int = 460,
+      initialQuality: Int = 72,
+    ): String? {
+      var edge = maxEdgePx
+      var quality = initialQuality
+      repeat(4) {
+        val scale = (edge.toFloat() / max(source.width, source.height).toFloat()).coerceAtMost(1f)
+        val scaled =
+          if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+              source,
+              (source.width * scale).roundToInt().coerceAtLeast(1),
+              (source.height * scale).roundToInt().coerceAtLeast(1),
+              true,
+            )
+          } else {
+            source
+          }
+        val baos = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+        val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        if (b64.length <= MAX_COMMUNITY_PHOTO_BASE64_CHARS) {
+          return b64
+        }
+        edge = (edge * 0.78f).roundToInt().coerceAtLeast(180)
+        quality = (quality - 12).coerceAtLeast(45)
+      }
+      return null
+    }
+  }
 
   fun resolveCoarseLocation(context: Context): Pair<Double, Double>? {
     val fineGranted =
