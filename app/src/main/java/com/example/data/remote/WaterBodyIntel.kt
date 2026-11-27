@@ -11,6 +11,8 @@ data class NearbyWaterBody(
   val keySpecies: List<String>,
   val suggestedTackle: String,
   val accessNote: String,
+  /** "public", "private", or "unknown" — from OSM access tags when available. */
+  val accessKind: String = "unknown",
 )
 
 data class LocationFishSpecies(
@@ -69,6 +71,10 @@ data class WaterBodyIntelligence(
   val stockingReports: List<LocationStockingReport>,
   val isPresetOffline: Boolean = false,
   val generatedAtMillis: Long = System.currentTimeMillis(),
+  /** "openstreetmap", "gemini-fallback", "none", or empty for preset/offline. */
+  val nearbyWatersSource: String = "",
+  /** User-facing note when OSM lookup failed or returned nothing. */
+  val nearbyWatersLookupNote: String? = null,
 )
 
 object OfflineWaterBodyIntelBuilder {

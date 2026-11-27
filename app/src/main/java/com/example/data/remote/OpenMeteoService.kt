@@ -6,6 +6,7 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -1178,4 +1179,50 @@ object SolunarCalculator {
       95, 96, 99 -> "Thunderstorm"
       else -> "Partly Cloudy"
     }
+}
+
+fun WeatherConditions.mapHeaderWeatherLine(): String {
+  val core = "${airTempF.roundToInt()}°F • ${windSpeedMph.roundToInt()} mph $windDirection"
+  if (!isLive) return "$core • Offline"
+  val stamp = DateFormat.getTimeInstance(DateFormat.SHORT, Locale.getDefault()).format(Date(fetchedAtMillis))
+  return "$core • as of $stamp"
+}
+
+/** In-memory current-weather cache. One cell at a time; 15-minute TTL. */
+object LiveWeatherCache {
+  const val TTL_MS = 15 * 60 * 1000L
+
+  data class Entry(val key: String, val storedAtMillis: Long, val weather: WeatherConditions)
+
+  @Volatile private var entry: Entry? = null
+
+  fun key(lat: Double, lon: Double): String {
+    val cellLat = (lat / 0.05).roundToInt() * 0.05
+    val cellLon = (lon / 0.05).roundToInt() * 0.05
+    return String.format(Locale.US, "%.2f,%.2f", cellLat, cellLon)
+  }
+
+  fun get(lat: Double, lon: Double, nowMillis: Long): WeatherConditions? {
+    val k = key(lat, lon)
+    val e = entry ?: return null
+    if (e.key != k) return null
+    if (nowMillis - e.storedAtMillis >= TTL_MS) return null
+    return e.weather
+  }
+
+  /** Last live reading for this cell, even if the 15-minute TTL has expired. */
+  fun peek(lat: Double, lon: Double): WeatherConditions? {
+    val k = key(lat, lon)
+    val e = entry ?: return null
+    if (e.key != k) return null
+    return e.weather.takeIf { it.isLive }
+  }
+
+  fun put(lat: Double, lon: Double, weather: WeatherConditions, nowMillis: Long) {
+    entry = Entry(key(lat, lon), nowMillis, weather)
+  }
+
+  fun clear() {
+    entry = null
+  }
 }

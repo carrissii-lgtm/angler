@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -26,6 +27,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.local.ImportedSonarContourTrack
+import com.example.data.local.LastGoodSpotCache
 import com.example.ui.MapFocusTarget
 import java.io.File
 import org.osmdroid.config.Configuration
@@ -40,6 +42,7 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.CopyrightOverlay
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
@@ -49,6 +52,7 @@ import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 
 enum class MapViewMode(val label: String) {
   SATELLITE("Satellite"),
+  HYBRID("Hybrid"),
   MARINE_CHART("Marine / NOAA"),
   TOPOGRAPHICAL("Topo"),
   CONTOUR("Contour"),
@@ -63,6 +67,8 @@ data class RealMapPin(
   val longitude: Double,
   val colorArgb: Int,
   val badgeText: String? = null,
+  val labelUnderPin: String? = null,
+  val accessTick: String? = null,
   val onClick: () -> Unit,
 )
 
@@ -71,8 +77,9 @@ private fun arcGisTileSource(
   baseUrl: String,
   maxZoom: Int,
   extension: String = ".jpg",
+  copyright: String = "© Esri",
 ): OnlineTileSourceBase =
-  object : OnlineTileSourceBase(name, 0, maxZoom, 256, extension, arrayOf(baseUrl)) {
+  object : OnlineTileSourceBase(name, 0, maxZoom, 256, extension, arrayOf(baseUrl), copyright) {
     override fun getTileURLString(pMapTileIndex: Long): String {
       val z = MapTileIndex.getZoom(pMapTileIndex)
       val x = MapTileIndex.getX(pMapTileIndex)
@@ -87,6 +94,29 @@ internal val EsriSatelliteSource: OnlineTileSourceBase by lazy {
     baseUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/",
     maxZoom = 18,
     extension = ".jpg",
+    copyright = "Tiles © Esri, Maxar, Earthstar Geographics",
+  )
+}
+
+internal val EsriTransportationOverlaySource: OnlineTileSourceBase by lazy {
+  arcGisTileSource(
+    name = "EsriWorldTransportation",
+    baseUrl =
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/",
+    maxZoom = 18,
+    extension = ".png",
+    copyright = "Transportation © Esri",
+  )
+}
+
+internal val EsriBoundariesPlacesOverlaySource: OnlineTileSourceBase by lazy {
+  arcGisTileSource(
+    name = "EsriWorldBoundariesPlaces",
+    baseUrl =
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/",
+    maxZoom = 18,
+    extension = ".png",
+    copyright = "Place labels © Esri",
   )
 }
 
@@ -176,7 +206,10 @@ fun RealWorldMapView(
   var mapViewRef by remember { mutableStateOf<MapView?>(null) }
   var seamarkOverlayRef by remember { mutableStateOf<TilesOverlay?>(null) }
   var noaaEncOverlayRef by remember { mutableStateOf<TilesOverlay?>(null) }
+  var roadsOverlayRef by remember { mutableStateOf<TilesOverlay?>(null) }
+  var placesOverlayRef by remember { mutableStateOf<TilesOverlay?>(null) }
   var myLocationOverlayRef by remember { mutableStateOf<MyLocationNewOverlay?>(null) }
+  var pinLabelZoom by remember { mutableDoubleStateOf(focusTarget.zoom) }
 
   DisposableEffect(lifecycleOwner, mapViewRef) {
     val mapView = mapViewRef
@@ -263,6 +296,20 @@ fun RealWorldMapView(
         }
       seamarkOverlayRef = seamarkOverlay
 
+      fun transparentTiles(source: OnlineTileSourceBase, enabled: Boolean): TilesOverlay {
+        val provider = MapTileProviderBasic(ctx.applicationContext, source)
+        return TilesOverlay(provider, ctx.applicationContext).apply {
+          loadingBackgroundColor = AndroidColor.TRANSPARENT
+          loadingLineColor = AndroidColor.TRANSPARENT
+          isEnabled = enabled
+        }
+      }
+      val roadsOverlay = transparentTiles(EsriTransportationOverlaySource, mode == MapViewMode.HYBRID)
+      val placesOverlay = transparentTiles(EsriBoundariesPlacesOverlaySource, mode == MapViewMode.HYBRID)
+      roadsOverlayRef = roadsOverlay
+      placesOverlayRef = placesOverlay
+      val copyrightOverlay = CopyrightOverlay(ctx).apply { setTextSize(10) }
+
       MapView(ctx).apply {
         setMultiTouchControls(true)
         zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
@@ -270,8 +317,11 @@ fun RealWorldMapView(
         controller.setZoom(focusTarget.zoom)
         controller.setCenter(GeoPoint(focusTarget.latitude, focusTarget.longitude))
         overlays.add(eventsOverlay)
+        overlays.add(roadsOverlay)
+        overlays.add(placesOverlay)
         overlays.add(noaaOverlay)
         overlays.add(seamarkOverlay)
+        overlays.add(copyrightOverlay)
 
         val hasLocationPerm =
           ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) ==
@@ -296,7 +346,10 @@ fun RealWorldMapView(
               return false
             }
 
-            override fun onZoom(event: ZoomEvent?): Boolean = false
+            override fun onZoom(event: ZoomEvent?): Boolean {
+              pinLabelZoom = zoomLevelDouble
+              return false
+            }
           }
         )
         mapViewRef = this
@@ -312,6 +365,8 @@ fun RealWorldMapView(
       }
       seamarkOverlayRef = null
       noaaEncOverlayRef = null
+      roadsOverlayRef = null
+      placesOverlayRef = null
     },
     update = { mv ->
       if (mv.tag == DETACHED_MAP_TAG || mv.repository == null) return@AndroidView
@@ -319,6 +374,7 @@ fun RealWorldMapView(
       val desiredSource =
         when (mode) {
           MapViewMode.SATELLITE -> EsriSatelliteSource
+          MapViewMode.HYBRID -> EsriSatelliteSource
           MapViewMode.MARINE_CHART -> EsriOceanContourBaseSource
           MapViewMode.TOPOGRAPHICAL -> OpenTopoMapSource
           MapViewMode.CONTOUR -> EsriOceanContourBaseSource
@@ -331,6 +387,9 @@ fun RealWorldMapView(
       noaaEncOverlayRef?.isEnabled = (mode == MapViewMode.MARINE_CHART)
       seamarkOverlayRef?.isEnabled =
         (mode == MapViewMode.CONTOUR || mode == MapViewMode.MARINE_CHART)
+      val hybridOn = mode == MapViewMode.HYBRID
+      roadsOverlayRef?.isEnabled = hybridOn
+      placesOverlayRef?.isEnabled = hybridOn
 
       // Remove only previous dynamic markers/polylines instead of calling overlays.clear()
       mv.overlays.removeAll { it is Marker || it is Polyline }
@@ -381,55 +440,28 @@ fun RealWorldMapView(
         }
       }
 
+      // Public/private access is drawn from OSM tags on nearby-water pins (PUB/PVT),
+      // not from hardcoded offsets around the map focus. A short dashed tick marks
+      // tagged waters when the Public/Private layer is on.
       if (showPropertyBoundaries) {
-        // Public Access Shoreline Corridor (Emerald dashed) vs Private Property Shoreline (Crimson dashed)
-        val publicShoreLine =
-          Polyline(mv).apply {
-            setPoints(
-              listOf(
-                GeoPoint(focusTarget.latitude + 0.009, focusTarget.longitude - 0.011),
-                GeoPoint(focusTarget.latitude + 0.006, focusTarget.longitude - 0.003),
-                GeoPoint(focusTarget.latitude + 0.008, focusTarget.longitude + 0.004),
+        pins.filter { it.accessTick == "PUB" || it.accessTick == "PVT" }.forEach { pin ->
+          val isPublic = pin.accessTick == "PUB"
+          val tick =
+            Polyline(mv).apply {
+              setPoints(
+                listOf(
+                  GeoPoint(pin.latitude, pin.longitude - 0.0025),
+                  GeoPoint(pin.latitude, pin.longitude + 0.0025),
+                )
               )
-            )
-            outlinePaint.color = AndroidColor.argb(230, 0, 200, 83)
-            outlinePaint.strokeWidth = 7f
-            outlinePaint.pathEffect = DashPathEffect(floatArrayOf(24f, 12f), 0f)
-          }
-        val privatePropertyLine =
-          Polyline(mv).apply {
-            setPoints(
-              listOf(
-                GeoPoint(focusTarget.latitude - 0.008, focusTarget.longitude - 0.010),
-                GeoPoint(focusTarget.latitude - 0.009, focusTarget.longitude + 0.002),
-                GeoPoint(focusTarget.latitude - 0.005, focusTarget.longitude + 0.011),
-              )
-            )
-            outlinePaint.color = AndroidColor.argb(225, 229, 57, 53)
-            outlinePaint.strokeWidth = 7f
-            outlinePaint.pathEffect = DashPathEffect(floatArrayOf(14f, 10f), 0f)
-          }
-        mv.overlays.add(publicShoreLine)
-        mv.overlays.add(privatePropertyLine)
-
-        val publicBadge =
-          Marker(mv).apply {
-            position = GeoPoint(focusTarget.latitude + 0.006, focusTarget.longitude - 0.003)
-            title = "Public Shoreline & Access Corridor"
-            snippet = "Open public bank & boat access — verify local park hours."
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            icon = createBadgedPinDrawable(mv, AndroidColor.rgb(0, 150, 70), "PUB", 44)
-          }
-        val privateBadge =
-          Marker(mv).apply {
-            position = GeoPoint(focusTarget.latitude - 0.009, focusTarget.longitude + 0.002)
-            title = "Private Property Shoreline Boundary"
-            snippet = "Private parcels along bank — stay waterborne / do not trespass on shore."
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            icon = createBadgedPinDrawable(mv, AndroidColor.rgb(198, 40, 40), "PVT", 44)
-          }
-        mv.overlays.add(publicBadge)
-        mv.overlays.add(privateBadge)
+              outlinePaint.color =
+                if (isPublic) AndroidColor.argb(230, 0, 200, 83)
+                else AndroidColor.argb(225, 229, 57, 53)
+              outlinePaint.strokeWidth = 7f
+              outlinePaint.pathEffect = DashPathEffect(floatArrayOf(16f, 10f), 0f)
+            }
+          mv.overlays.add(tick)
+        }
       }
 
       if (customContourTracks.isNotEmpty()) {
@@ -469,16 +501,21 @@ fun RealWorldMapView(
         mv.overlays.add(regMarker)
       }
 
+      val showNames = pinLabelZoom >= LastGoodSpotCache.NAME_LABEL_MIN_ZOOM || mv.zoomLevelDouble >= LastGoodSpotCache.NAME_LABEL_MIN_ZOOM
       pins.forEach { pin ->
         val marker =
           Marker(mv).apply {
             position = GeoPoint(pin.latitude, pin.longitude)
             title = pin.title
             snippet = pin.snippet
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            val label = pin.labelUnderPin?.takeIf { showNames && it.isNotBlank() }
+            setAnchor(
+              Marker.ANCHOR_CENTER,
+              if (!label.isNullOrBlank()) (46f / 2f) / (46f + 28f) else Marker.ANCHOR_CENTER,
+            )
             icon =
               if (!pin.badgeText.isNullOrBlank()) {
-                createBadgedPinDrawable(mv, pin.colorArgb, pin.badgeText, 46)
+                createBadgedPinDrawable(mv, pin.colorArgb, pin.badgeText, 46, label)
               } else {
                 createCirclePinDrawable(pin.colorArgb, 34)
               }
@@ -508,9 +545,22 @@ private fun createBadgedPinDrawable(
   fillColor: Int,
   badgeText: String,
   sizePx: Int,
+  label: String? = null,
 ): BitmapDrawable {
-  val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+  val labelPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = AndroidColor.WHITE
+      textSize = 22f
+      typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+      textAlign = Paint.Align.CENTER
+    }
+  val shown = label?.take(22)
+  val labelWidth = if (shown.isNullOrBlank()) 0f else labelPaint.measureText(shown) + 20f
+  val width = maxOf(sizePx, labelWidth.toInt() + 4)
+  val height = if (shown.isNullOrBlank()) sizePx else sizePx + 28
+  val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
   val canvas = AndroidCanvas(bmp)
+  val cx = width / 2f
   val r = sizePx / 2f
   val borderPaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -525,13 +575,25 @@ private fun createBadgedPinDrawable(
   val textPaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = AndroidColor.WHITE
-      textSize = sizePx * 0.52f
+      textSize = if (badgeText.length >= 3) sizePx * 0.34f else sizePx * 0.52f
       typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
       textAlign = Paint.Align.CENTER
     }
-  canvas.drawCircle(r, r, r - 1f, borderPaint)
-  canvas.drawCircle(r, r, r - 5f, fillPaint)
+  canvas.drawCircle(cx, r, r - 1f, borderPaint)
+  canvas.drawCircle(cx, r, r - 5f, fillPaint)
   val yOffset = r - (textPaint.descent() + textPaint.ascent()) / 2f
-  canvas.drawText(badgeText, r, yOffset, textPaint)
+  canvas.drawText(badgeText, cx, yOffset, textPaint)
+  if (!shown.isNullOrBlank()) {
+    val bg =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.argb(200, 20, 20, 20)
+        style = Paint.Style.FILL
+      }
+    val top = sizePx.toFloat() + 1f
+    val bottom = height.toFloat() - 1f
+    canvas.drawRoundRect(cx - labelWidth / 2f, top, cx + labelWidth / 2f, bottom, 8f, 8f, bg)
+    val ly = top + (bottom - top) / 2f - (labelPaint.descent() + labelPaint.ascent()) / 2f
+    canvas.drawText(shown, cx, ly, labelPaint)
+  }
   return BitmapDrawable(mapView.context.resources, bmp)
 }

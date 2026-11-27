@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.BuildConfig
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -128,9 +131,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.billing.ProFeature
 import com.example.data.local.ImportedSonarContourTrack
 import com.example.data.remote.BoatRampAccess
+import com.example.data.remote.mapHeaderWeatherLine
 import com.example.data.remote.BuiltInStructure
 import com.example.data.remote.CatchRecord
 import com.example.data.remote.CommunityCatchPost
+import com.example.data.local.LastGoodSpotCache
 import com.example.data.remote.OfflineCharts
 import com.example.data.remote.QuietWaterIntel
 import com.example.data.remote.SonarConnectionStatus
@@ -215,8 +220,9 @@ fun StructureMapScreen(
 
   // Default to real-world satellite map when online for hyper-local awareness, with offline vector fallback
   var mapMode by remember {
-    mutableStateOf(if (isOnline) MapViewMode.SATELLITE else MapViewMode.STRUCTURE)
+    mutableStateOf(if (isOnline) MapViewMode.HYBRID else MapViewMode.STRUCTURE)
   }
+  var selectedNearbyWater by remember { mutableStateOf<com.example.data.remote.NearbyWaterBody?>(null) }
   var showSearchBar by remember { mutableStateOf(false) }
   var searchPlaceText by remember { mutableStateOf("") }
   var pannedCenter by remember { mutableStateOf<Pair<Double, Double>?>(null) }
@@ -291,25 +297,43 @@ fun StructureMapScreen(
       showQuietWater,
       showMyCatches,
       showCommunity,
+      showPropertyBoundaries,
     ) {
       buildList {
         val dynamicIntel = (waterBodyIntelState as? UiState.Success)?.data
         if (dynamicIntel != null && !dynamicIntel.isPresetOffline && dynamicIntel.nearbyWaters.isNotEmpty()) {
           dynamicIntel.nearbyWaters.forEachIndexed { idx, water ->
+            val kind = water.accessKind.lowercase()
+            val showAccess = showPropertyBoundaries && kind in setOf("public", "private")
+            val badgeText = LastGoodSpotCache.typeBadge(water.waterCategory)
+            val accessTick =
+              when {
+                showAccess && kind == "public" -> "PUB"
+                showAccess && kind == "private" -> "PVT"
+                else -> null
+              }
+            val pinColor = LastGoodSpotCache.pinColorArgb(water.waterCategory, water.accessKind, showAccess)
+            val accessBit = water.accessNote.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
             val speciesPreview = water.keySpecies.take(3).joinToString(", ")
+            val snippet =
+              buildString {
+                append(water.waterCategory)
+                if (water.distanceLabel.isNotBlank()) append(" • ${water.distanceLabel}")
+                append(accessBit)
+                if (speciesPreview.isNotBlank()) append(" • $speciesPreview")
+              }
             add(
               RealMapPin(
                 id = "nearby_${idx}_${water.name}",
                 title = water.name,
-                snippet = "${water.waterCategory} • $speciesPreview • ${water.suggestedTackle}",
+                snippet = snippet,
                 latitude = water.latitude,
                 longitude = water.longitude,
-                colorArgb = AndroidColor.rgb(0, 121, 107),
-                badgeText = "W",
-                onClick = {
-                  viewModel.focusNearbyWater(water)
-                  showWaterBodyIntel = true
-                },
+                colorArgb = pinColor,
+                badgeText = badgeText,
+                labelUnderPin = water.name,
+                accessTick = accessTick,
+                onClick = { selectedNearbyWater = water },
               )
             )
           }
@@ -710,7 +734,7 @@ fun StructureMapScreen(
                     "${activeDayPlan.shortDayLabel} ${activeDayPlan.highTempF.roundToInt()}° • Bite ${activeDayPlan.biteScore} • Tide & Solunar"
                   } else {
                     val privacyTag = if (isLocationPrivate) " • Zero-Leak" else ""
-                    "${weather.airTempF.roundToInt()}°F • ${weather.windSpeedMph.roundToInt()} mph ${weather.windDirection} • ${weather.tideForecast.stage.substringBefore(" ")}$privacyTag"
+                    "${weather.mapHeaderWeatherLine()}$privacyTag"
                   },
                 style = MaterialTheme.typography.labelSmall,
                 color =
@@ -1190,8 +1214,9 @@ fun StructureMapScreen(
             is UiState.Loading -> "Spot Intel…"
             is UiState.Error -> "Spot Intel"
             is UiState.Success -> {
-              val spCount = st.data.species.size
-              "Spot Intel • $spCount Sp"
+              val waterCount = st.data.nearbyWaters.size
+              if (waterCount == 0) "Spot Intel"
+              else "Spot Intel • $waterCount ${if (waterCount == 1) "water" else "waters"}"
             }
           }
         Surface(
@@ -1277,7 +1302,7 @@ fun StructureMapScreen(
             Modifier.heightIn(min = 42.dp)
               .clickable {
                 mapMode =
-                  if (mapMode == MapViewMode.STRUCTURE) MapViewMode.SATELLITE
+                  if (mapMode == MapViewMode.STRUCTURE) MapViewMode.HYBRID
                   else MapViewMode.STRUCTURE
               }
               .testTag("map_offline_vector_toggle_pill"),
@@ -1296,7 +1321,15 @@ fun StructureMapScreen(
               modifier = Modifier.size(15.dp),
             )
             Text(
-              text = if (mapMode == MapViewMode.STRUCTURE) "Vector" else "Satellite",
+              text =
+                when (mapMode) {
+                  MapViewMode.STRUCTURE -> "Vector"
+                  MapViewMode.HYBRID -> "Hybrid"
+                  MapViewMode.SATELLITE -> "Satellite"
+                  MapViewMode.MARINE_CHART -> "Marine"
+                  MapViewMode.TOPOGRAPHICAL -> "Topo"
+                  MapViewMode.CONTOUR -> "Contour"
+                },
               style = MaterialTheme.typography.labelMedium,
               fontWeight = FontWeight.Bold,
               color =
@@ -1940,6 +1973,7 @@ fun StructureMapScreen(
                 val shortLabel =
                   when (modeOption) {
                     MapViewMode.SATELLITE -> "Satellite"
+                    MapViewMode.HYBRID -> "Hybrid (roads & labels)"
                     MapViewMode.MARINE_CHART -> "Marine / NOAA"
                     MapViewMode.TOPOGRAPHICAL -> "Topo"
                     MapViewMode.CONTOUR -> "Contour"
@@ -2176,6 +2210,17 @@ fun StructureMapScreen(
               LegendDot(Color(0xFF7E57C2), "Community")
             }
           }
+          Text(
+            text = "AnglerIQ v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("map_build_version_label"),
+          )
+          Text(
+            text = "Map tiles © Esri, Maxar, Earthstar Geographics. Hybrid roads & labels © Esri.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
           Spacer(Modifier.height(16.dp))
         }
       }
@@ -2649,6 +2694,78 @@ fun StructureMapScreen(
         onClearLaunchPoint = viewModel::clearLaunchPoint,
         onDismiss = { showHazardSheet = false },
       )
+    }
+
+    selectedNearbyWater?.let { openedWater ->
+      val liveWater =
+        LastGoodSpotCache.enrichWaterFromLaterIntel(
+          openedWater,
+          (waterBodyIntelState as? UiState.Success)?.data,
+        )
+      ModalBottomSheet(onDismissRequest = { selectedNearbyWater = null }) {
+        Column(
+          modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).navigationBarsPadding(),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Text(liveWater.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+          Text(
+            text =
+              listOfNotNull(
+                  liveWater.waterCategory.takeIf { it.isNotBlank() },
+                  liveWater.distanceLabel.takeIf { it.isNotBlank() },
+                )
+                .joinToString(" • "),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Text(
+            text = LastGoodSpotCache.accessLabel(liveWater.accessKind),
+            style = MaterialTheme.typography.bodyMedium,
+          )
+          if (liveWater.accessNote.isNotBlank() && liveWater.accessNote != LastGoodSpotCache.accessLabel(liveWater.accessKind)) {
+            Text(liveWater.accessNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+          if (liveWater.keySpecies.isNotEmpty() || liveWater.suggestedTackle.isNotBlank()) {
+            if (liveWater.keySpecies.isNotEmpty()) {
+              Text("Species: ${liveWater.keySpecies.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (liveWater.suggestedTackle.isNotBlank()) {
+              Text("Tackle: ${liveWater.suggestedTackle}", style = MaterialTheme.typography.bodyMedium)
+            }
+          } else {
+            Text(
+              "Species and tackle notes will appear here once Spot Intel finishes (they never block this card).",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+              onClick = { launchMapDirections(context, liveWater.latitude, liveWater.longitude, liveWater.name) },
+              modifier = Modifier.weight(1f),
+            ) { Text("Navigate") }
+            Button(
+              onClick = {
+                val water = liveWater
+                selectedNearbyWater = null
+                onNavigateToLogCatch(
+                  CatchDraftPreFill(
+                    locationName = water.name,
+                    latitude = water.latitude,
+                    longitude = water.longitude,
+                    mapChartId = selectedChart.id,
+                    lure = water.suggestedTackle.substringBefore(",").trim(),
+                    speciesName = water.keySpecies.firstOrNull().orEmpty(),
+                    structureType = water.waterCategory,
+                  )
+                )
+              },
+              modifier = Modifier.weight(1f),
+            ) { Text("Log catch here") }
+          }
+          Spacer(Modifier.height(12.dp))
+        }
+      }
     }
 
     if (showWaterBodyIntel) {

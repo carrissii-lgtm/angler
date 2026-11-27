@@ -16,6 +16,7 @@ import com.example.data.local.toLocalEntity
 import com.example.data.remote.CatchRecord
 import com.example.data.remote.CommunityCatchPost
 import com.example.data.remote.GuideTrip
+import com.example.data.remote.LiveWeatherCache
 import com.example.data.remote.NwsWeatherService
 import com.example.data.remote.OpenMeteoClient
 import com.example.data.remote.OperationType
@@ -754,16 +755,28 @@ class AnglerRepository(
     locationLabel: String,
     latitude: Double,
     longitude: Double,
+    nowMillis: Long = System.currentTimeMillis(),
   ): WeatherConditions {
+    LiveWeatherCache.get(latitude, longitude, nowMillis)?.let { cached ->
+      return cached
+    }
     return try {
-      NwsWeatherService.fetchUsWeatherOrNull(locationLabel, latitude, longitude)?.let { return it }
-      val response = OpenMeteoClient.api.getForecast(latitude = latitude, longitude = longitude)
-      SolunarCalculator.fromApiResponse(locationLabel, response)
+      val live =
+        NwsWeatherService.fetchUsWeatherOrNull(locationLabel, latitude, longitude)
+          ?: run {
+            val response = OpenMeteoClient.api.getForecast(latitude = latitude, longitude = longitude)
+            SolunarCalculator.fromApiResponse(locationLabel, response)
+          }
+      if (live.isLive) {
+        LiveWeatherCache.put(latitude, longitude, live, nowMillis)
+      }
+      live
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      Log.w(TAG, "Weather fetch failed, using offline solunar fallback: ${e.message}")
-      SolunarCalculator.offlineFallback(locationLabel, latitude, longitude)
+      Log.w(TAG, "Weather fetch failed, using last good or offline solunar fallback: ${e.message}")
+      LiveWeatherCache.peek(latitude, longitude)
+        ?: SolunarCalculator.offlineFallback(locationLabel, latitude, longitude)
     }
   }
 

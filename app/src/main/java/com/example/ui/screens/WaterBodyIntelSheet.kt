@@ -408,6 +408,7 @@ fun WaterBodyIntelSheet(
                   onSelectNearbyWater(water)
                   selectedTab = IntelTab.SPECIES
                 },
+                lookupNote = intel.nearbyWatersLookupNote,
               )
             }
 
@@ -457,7 +458,9 @@ private fun SpeciesIntelSection(
 ) {
   if (intel.species.isEmpty()) {
     Text(
-      text = "No species records returned for this spot. Tap Refresh to try again.",
+      text =
+        intel.nearbyWatersLookupNote?.takeIf { it.isNotBlank() }
+          ?: "No species records returned for this spot. Tap Refresh to try again.",
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -551,10 +554,13 @@ private fun SpeciesIntelSection(
 private fun NearbyWatersIntelSection(
   waters: List<NearbyWaterBody>,
   onSelectWater: (NearbyWaterBody) -> Unit,
+  lookupNote: String? = null,
 ) {
   if (waters.isEmpty()) {
     Text(
-      text = "No nearby lakes, rivers, or bayous loaded yet. Tap Refresh or search your city above.",
+      text =
+        lookupNote
+          ?: "No nearby lakes, rivers, or ponds were found in this area. Tap Refresh to try again.",
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -562,6 +568,14 @@ private fun NearbyWatersIntelSection(
   }
 
   Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    if (!lookupNote.isNullOrBlank()) {
+      Text(
+        text = lookupNote,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("nearby_waters_lookup_note"),
+      )
+    }
     waters.forEachIndexed { idx, water ->
       Card(
         colors =

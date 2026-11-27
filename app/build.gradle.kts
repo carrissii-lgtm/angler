@@ -17,8 +17,8 @@ android {
     applicationId = "com.angleriq.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.0"
+    versionCode = 6
+    versionName = "1.0.6"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -52,11 +52,20 @@ android {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
+      // Never ship a debug App Check token in release.
+      buildConfigField("String", "FIREBASE_APPCHECK_DEBUG_TOKEN", "\"\"")
     }
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
+      val tokenFile = file("appcheck-debug-token.txt")
+      val debugAppCheckToken =
+        if (tokenFile.exists()) tokenFile.readText().trim() else ""
+      require(debugAppCheckToken.isEmpty() || debugAppCheckToken.matches(Regex("[0-9a-fA-F-]{36}"))) {
+        "appcheck-debug-token.txt must contain a UUID, or be absent"
+      }
+      buildConfigField("String", "FIREBASE_APPCHECK_DEBUG_TOKEN", "\"$debugAppCheckToken\"")
     }
   }
   compileOptions {
