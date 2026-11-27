@@ -258,7 +258,7 @@ fun FishIdScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             Text(
-              text = "AnglerIQ Pro Feature",
+              text = "Angler Command Pro Feature",
               style = MaterialTheme.typography.titleLarge,
               fontWeight = FontWeight.Bold,
               color = MaterialTheme.colorScheme.onPrimaryContainer,

@@ -21,7 +21,7 @@ import org.json.JSONObject
  * Free, public-domain US government data with no non-commercial restriction.
  */
 object NwsWeatherService {
-  private const val USER_AGENT = "AnglerIQ/1.0 (carrissii@gmail.com)"
+  private const val USER_AGENT = "Angler Command/1.0 (carrissii@gmail.com)"
   private const val DAY_MS = 86_400_000L
 
   private val client =

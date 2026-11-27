@@ -1,14 +1,19 @@
-# AnglerIQ Launch, Corporate, Kickstarter & "OpSec" Outreach Playbook
+# Angler Command — Launch, Corporate, Kickstarter & "OpSec" Outreach Playbook
 *Last Updated: 2026-11-26*
 
 ---
 
 ## 1. Brand Positioning, Naming & Static Launchpad
-- **Finalist Brand Candidates (Verified `.com` Available via Verisign RDAP & Zero Trademark Collisions — 2026-11-26):**
-  - **`OpSec Angler`** (`opsecangler.com`, `opsecfishing.com`, `getopsecangler.com` — all **AVAILABLE**)
-  - **`ZeroBurn Fishing` / `ZeroBurn Angler`** (`zeroburnfishing.com`, `zeroburnangler.com` — **AVAILABLE**; note `zeroburnapp.com` is taken)
-  - **`Unburned Tackle` / `Unburn Tackle`** (`unburnedtackle.com`, `unburntackle.com` — **AVAILABLE**)
-  - *(Note: Legacy `AnglerIQ` collides with live apps at `angleriqapp.com` and `getangleriq.com`.)*
+- **Official Selected Brand:** **`Angler Command`**
+  - **Verified `.com` Availability (Verisign RDAP — 2026-11-26, Zero Fishing-App Collisions):**
+    - `anglercommand.com` — **AVAILABLE**
+    - `getanglercommand.com` — **AVAILABLE**
+    - `anglercommandapp.com` — **AVAILABLE**
+  - **Backup / Alternate Candidates (Also Verified Available):**
+    - `OpSec Angler` (`opsecangler.com`, `opsecfishing.com`, `getopsecangler.com`)
+    - `ZeroBurn Fishing` (`zeroburnfishing.com`, `zeroburnangler.com`)
+    - `Unburned Tackle` / `Unburn Tackle` (`unburnedtackle.com`, `unburntackle.com`)
+  - *(Legacy `AnglerIQ` retired as public brand due to collisions at `angleriqapp.com` and `getangleriq.com`; internal Android package ID `com.angleriq.app` and Play Billing SKU IDs remain intact under the hood.)*
 - **App Store Brand Assets:**
   - **Subtitle:** `Private Waypoints & Catch Logs — Zero Spot Burning`
   - **Core Tagline:** `Your Water. Your Intel. No Leaks.`
@@ -39,7 +44,7 @@
   - **`Boax Labs LLC`**, **`Boax Technologies LLC`**, or **`Boax Systems LLC`** (`boax.ai`, `boaxlabs.com`, `boaxtech.com`, `getboax.com` had no DNS records as of 2026-11-26; `boax.com` and `boax.io` are taken).
 - **Portfolio Compartmentalization (B2B vs. Consumer):**
   - Form **one parent Texas Series LLC** (e.g., *Boax Labs LLC*) and file separate **DBAs / Protected Series** for each vertical:
-    - **Outdoor / Sports DBA:** *AnglerIQ*
+    - **Outdoor / Sports DBA:** *Angler Command*
     - **Health / Wellness DBA:** *Peptide Reconstitution Calculator*
     - **B2B Security / Storm & Intrusion Tracking DBA:** Dedicated security-focused brand so enterprise/B2B buyers see a pure security company.
 
@@ -73,70 +78,101 @@
 
 ---
 
-## 4. Target 14 Texas Creators, Podcasts & Veteran Orgs
+## 4. Target 15 Texas Creators, Podcasts & Veteran Orgs (Mapped by Channel & Content Angle)
 
-| # | Creator / Show | Region & Focus | Verified Platforms & Handles | Angle / Why They Fit |
-| :--- | :--- | :--- | :--- | :--- |
-| 1 | **MDLR Fishing** *(Mark DeLaRosa)* | Galveston, Freeport, Matagorda kayak/wade | YT: `MDLR Fishing` • IG: `@mdlr_fishing` (9.4K+) • TikTok: `@mdlr_fishing` • FB (22K+) • Patreon | **Retired U.S. Marine.** Sponsors are physical gear only (*Old 18 Outfitters*, *Lew's*). Uses Patreon to avoid spot-burning. |
-| 2 | **RX Angler** *(Nick / Texas RX Angler)* | Houston / Galveston marsh & bayou kayak | YT: `RX Angler` (39K+) • TikTok: `@rxangler` (53.9K likes) • Amazon Shop | Frequent MDLR collaborator; technical shallow-water breakdowns without app sponsor conflict. |
-| 3 | **Texas All Water Fishing** *(Ruben)* | Galveston surf, jetties, state park & West Bay | YT: `Texas All Water Fishing` • IG: `@texasallwaterfishing` | Passionate about conservation & keeping Galveston launches unburned. |
-| 4 | **3rd Coast Fishin** | Galveston West Bay & Upper Coast inshore | YT: `3rd Coast Fishin` • TikTok: `@3rdcoastfishin` (7.7K / 44K likes) • IG: `@3rdcoastfishin` | High short-form engagement on Galveston flounder/redfish tactics; runs own tackle shop (no app conflict). |
-| 5 | **TroutSupport** *(Tobin)* | Houston to Matagorda speckled trout / redfish | Web: `troutsupport.com` • YT: `TroutSupport` | Teaches anglers to read barometer, wind, tides & bathymetry to find their own fish instead of potlicking. |
-| 6 | **The Salty Yak** *(Cary Beason)* | Texas Gulf Coast & Matagorda Island kayak | YT: `The Salty Yak` • IG: `@thesaltyyak` • Podcast: *The Salty Yak Outdoor Podcast* | Premier Texas kayak fishing video/podcast voice; interviews local guides & custom rod builders. |
-| 7 | **Bite Me — A Texas Saltwater Fishing Podcast** *(John P. Lopez)* | Houston / Galveston / Texas Coast | Apple Podcasts (`4.8★`, 374 ratings, weekly) | Longtime Houston outdoor columnist; literally ran an episode titled *"Exactly when did it become your boat ramp?"* |
-| 8 | **The Galveston Fishing Podcast** | Galveston Bay saltwater | Apple Podcasts (active 2025–2026) | Hyper-targeted Galveston audience looking for local tide/wind/bite intelligence. |
-| 9 | **Straight Bassin — A Texas Fishing Podcast** | Texas freshwater bass & coastal guides | Apple Podcasts / Instagram | Covers Lake Conroe, Sam Rayburn & Texas bass guides where tournament spot OpSec is huge. |
-| 10 | **Tails & Tight Lines** | San Bernard River / Freeport / Upper Coast | YouTube (`Tails & Tight Lines`) | Upper-coast river & marsh redfish creator where narrow creeks get burned fast. |
-| 11 | **Kagen Fishing** | Galveston, Moses Lake, Trinity Bay kayak | YouTube (`Kagen Fishing`) | Sight-casting marsh reds & flounder runs around Houston/Galveston. |
-| 12 | **HouArtFishing** | Houston local waters & Galveston Island State Park | YouTube (`HouArtFishing`) | Houston-based kayak angler fishing tight public launches. |
-| 13 | **Mike Morales** *(Corpus Christi Kayak)* | Corpus Christi / Upper Laguna Madre | Regional YouTube / Coastal Bend kayak community | Respected South/Middle Coast kayak veteran for expanding down the coast after Galveston. |
-| 14 | **Heroes on the Water — Texas Chapters** *(The Woodlands / Houston / Coastal Bend)* | Veteran & First Responder kayak therapy | `heroesonthewater.org` • Regional FB/IG chapters | 501(c)(3) veteran kayak fishing chapters right in Houston/The Woodlands—natural mission partner + veteran credibility. |
-| 15 | **Old 18 Outfitters** *(Magnolia / Tomball, TX)* | Veteran-owned Houston-area fishing rods | `old18.com` • IG | Already sponsors MDLR; prime co-branded Kickstarter/launch giveaway partner. |
+*Channel Rule: **<15K followers -> IG / TikTok DM** (after 3-day warm-up comment). **>15K followers, YouTubers with bio email, or Podcasts -> Email**.*
+
+| # | Creator / Show | Region & Waters | Verified Handles | Channel | Pitchable Video / Episode Angle |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | **MDLR Fishing** *(Mark DeLaRosa)* | Galveston, Freeport, Matagorda kayak/wade | IG/TikTok: `@mdlr_fishing` (9.4K) • YT • FB (22K) • Patreon | **IG DM + Email** | Retired USMC: testing **Blackout Pins** + barometric front bite score on a tough Freeport marsh day without burning Patreon water |
+| 2 | **RX Angler** *(Nick)* | Houston / Galveston marsh & bayou kayak | YT: `RX Angler` (39K+) • TikTok: `@rxangler` | **Email** *(>15K YT)* | Scouting shallow bayou/marsh drop-offs in Airplane-Mode **Recon Maps** during a winter front shift |
+| 3 | **Texas All Water Fishing** *(Ruben)* | Galveston surf, jetties, state park & West Bay | YT: `Texas All Water Fishing` • IG: `@texasallwaterfishing` | **IG DM** | Surf/jetty tide + wind window test at Galveston Island State Park with EXIF-scrubbed catch photos |
+| 4 | **3rd Coast Fishin** | Galveston West Bay & Upper Coast inshore | TikTok/IG: `@3rdcoastfishin` (7.7K) • YT | **IG / TikTok DM** *(<15K)* | 30-sec reel: testing **Angler Command** solunar/barometric bite score on Upper Coast flounder & reds |
+| 5 | **TroutSupport** *(Tobin)* | Houston to Matagorda speckled trout / redfish | `troutsupport.com` • YT: `TroutSupport` | **Email** | Matching 7-day NWS barometric/wind shifts to mud/shell structure without relying on burned crowd pins |
+| 6 | **The Salty Yak** *(Cary Beason)* | Texas Gulf Coast & Matagorda Island kayak | YT/IG: `@thesaltyyak` • *Salty Yak Outdoor Podcast* | **Email + IG DM** | Multi-day backcountry kayak trip running 100% offline **Recon Maps** & **Vault Mode** |
+| 7 | **Bite Me Podcast** *(John P. Lopez)* | Houston / Galveston / Texas Coast | Apple Podcasts (`4.8★`, 374 ratings) | **Email** | Follow-up to his *"When did it become your boat ramp?"* topic—how Houston anglers fight spot-burning |
+| 8 | **The Galveston Fishing Podcast** | Galveston Bay saltwater | Apple Podcasts (active 2025–2026) | **Email / IG DM** | Breaking down Galveston Bay tide + barometric bite windows for weekend wade/kayak anglers |
+| 9 | **Straight Bassin Podcast** | Lake Conroe, Lake Woodlands, Sheldon Lake, Rayburn | Apple Podcasts / IG | **Email + IG DM** | Tournament bass OpSec: logging offshore brush/ledge **Blackout Pins** that never leak to heatmaps |
+| 10 | **Tails & Tight Lines** | San Bernard River / Freeport / Upper Coast | YT: `Tails & Tight Lines` | **IG DM / YT Bio Email** | Narrow river/creek redfish trip showing how to log catches on camera without exposing tight bends |
+| 11 | **Kagen Fishing** | Galveston, Moses Lake, Trinity Bay kayak | YT: `Kagen Fishing` | **IG DM / YT Bio Email** | Sight-casting Trinity Bay / Moses Lake flats using wind + tide bite windows |
+| 12 | **HouArtFishing** | Houston local waters, Sheldon Lake & GISP | YT: `HouArtFishing` | **IG DM / YT Bio Email** | Pressured Houston public-water challenge (Sheldon Lake / Lake Woodlands / GISP) using offline contours |
+| 13 | **Mike Morales** *(Corpus Kayak)* | Corpus Christi / Upper Laguna Madre | Regional YT / Coastal Bend kayak | **Email** | Backcountry Laguna Madre grass-line scouting in Airplane Mode |
+| 14 | **Heroes on the Water — TX** | The Woodlands / Houston / Coastal Bend | `heroesonthewater.org` • Regional FB/IG | **Email + FB/IG** | Free Lifetime Pro + offline ramp/safety compass packs for Houston/Woodlands veteran kayak outings |
+| 15 | **Old 18 Outfitters** | Magnolia / Tomball, TX | `old18.com` • IG | **Email + IG DM** | Houston veteran-owned rod + **Angler Command** Founders Lifetime co-branded giveaway |
 
 ---
 
 ## 5. Reddit & Forum Community Playbook
 *Rule #1 on Reddit: Never drop a cold "buy my app" ad—mods delete it instantly. Lead as a Houston Army vet building an anti-spot-burning tool and ask for brutal beta feedback.*
 
-- **`r/TexasFishing`** — High-intent local anglers across Houston, Galveston, Conroe, Austin, and Corpus. Post live NWS front vs. Galveston tide/bite screenshots (with coordinates scrubbed) and invite 25 Texas beta testers.
-- **`r/kayakfishing`** — Heavily anti-Fishbrain community; highlight **Offline Trip Packs**, **Return-to-Ramp Compass**, and **Wet-Hand Voice Logging** when your hands are slimy in a kayak.
+- **`r/TexasFishing`** — High-intent local anglers across Houston, Trinity Bay, Sheldon Lake, Lake Woodlands, Galveston, and Conroe. Post live NWS front vs. Galveston tide/bite screenshots (with coordinates scrubbed) and invite 25 Texas beta testers.
+- **`r/kayakfishing`** — Heavily anti-Fishbrain community; highlight **Recon Maps**, **Return-to-Ramp Compass**, and **Wet-Hand Voice Logging** when your hands are slimy in a kayak.
 - **`r/saltwaterfishing`** — Lead with the **7-day front + tide + solunar bite pace HUD** and **Snap-a-Lure tacklebox scanner**.
-- **`r/bassfishing`** — Lead with **100% Private Zero-Knowledge Vault** (tournament OpSec) + **visual lure cards** (hollow-body frog, chatterbait, Texas rig).
+- **`r/bassfishing`** — Lead with **Vault Mode** + **Blackout Pins** (tournament OpSec) and **real studio lure cards** (hollow-body frog, chatterbait, Texas rig).
 - **Texas Fishing Forum (`texasfishingforum.com`)** — Classic Upper Coast saltwater & bass board where "potlicking / spot burning" threads get thousands of views.
 
 ---
 
-## 6. Tailored "OpSec" Outreach DMs / Emails
+## 6. 6-Step Nano/Micro Creator Outreach SOP & Templates
 
-### Template A: Veteran-to-Veteran (For **MDLR Fishing** & **Old 18 / Heroes on the Water**)
-> **Subject:** Army vet in Houston — built "OpSec for fishing spots" (zero spot-burning)
->
-> Hey Mark — Semper Fi from a 12-year Army vet here in Houston. I've watched your Galveston and Freeport kayak videos for a while, and I respect how you teach tide and wind patterns on YouTube while keeping your marsh pins protected for your Patreon crew.
->
-> Most guys around Galveston avoid Fishbrain like the plague because logging a catch burns the whole flat, so we end up paying $150–$200/yr across 4 separate apps for NWS wind, tides, contours, and regs.
->
-> I built **AnglerIQ** as the **Anti-Fishbrain**—real OpSec for your spots. Your vault stays local/encrypted, leaderboard photos auto-scrub 100% of GPS EXIF metadata, and you get live 7-day NWS fronts/barometer, tide & solunar bite windows, offline map packs, and AI Fish/Lure ID in one app.
->
-> I'd love to give you free Lifetime Creator access to test on the water—and if you like it, set you up with a custom `MDLR` founder code where you earn revenue share + can export poach-proof condition packs straight to your Patreon subscribers. Open to taking a look at the private beta?
+### Step 1: Target the Right Tier & Channel
+- **Focus on Nano & Micro Local Creators (1K–25K followers):** Local Houston, Trinity Bay, Sheldon Lake, Lake Woodlands, and Galveston bank/kayak/inshore creators have hyper-engaged Texas followers who actually fish the waters **Angler Command** covers—without national influencer price tags.
+- **Match Channel to Size:**
+  - **Under 15K followers:** **Instagram / TikTok DM** (in-app, no email spam filter).
+  - **Over 15K followers or YouTubers with bio email:** **Direct Email**.
 
----
+### Step 2: The 3-Day Warm-Up Rule (Beat "Hidden Requests")
+1. **Day 1:** Follow them, watch their latest video, and drop a **specific, genuine fishing comment**—zero mention of the app.
+   - *Example:* `"That topwater blowup along the grass line at dawn was clean—what retrieve speed were you working?"*
+2. **Day 3–4:** Send Message #1. Your handle is now familiar and far more likely to route to Primary Inbox.
 
-### Template B: Coastal Kayak & YouTube Creators (For **RX Angler**, **Texas All Water Fishing**, **3rd Coast Fishin**, **Kagen**, **HouArtFishing**)
-> **Subject:** Houston dev — built the "Anti-Fishbrain" for Galveston/Upper Coast anglers
->
-> Hey [Name] — local Houston angler and Army vet here. Love your Upper Coast videos (especially how you break down conditions without burning fragile Galveston marsh spots).
->
-> I built **AnglerIQ** specifically for anglers who hate public catch heatmaps. It combines live 7-day NWS fronts/wind/barometer, tide & solunar bite windows, OSM marsh/waterway maps, offline trip packs, and an AI camera that IDs both fish and unknown lures in your tacklebox—with **zero public spot-burning** (photos even strip GPS EXIF data automatically).
->
-> I'm inviting 10 Houston/Galveston creators into the private Founders beta before our launch. No strings attached—I'll unlock Lifetime Pro for you, and if it earns a spot on your phone, we have a creator rev-share code + Founders giveaway for your viewers. Want me to send over your beta invite?
+### Step 3: Lead With Pain Point + A Ready-to-Film Content Angle
+- **Core Hook:** *"A local Houston fishing tool with offline depth charts, tide/barometric bite scores, and zero-leak GPS privacy so your spots stay yours."*
+- **Give Them a Video Concept:** Pitch an easy on-the-water test (e.g., testing the barometric/solunar bite predictor on a tough post-front day, or scouting a new Trinity Bay / Sheldon Lake drop-off on offline **Recon Maps** without burning the spot on camera).
 
----
+### Step 4: Message #1 Templates (Short & Easy to Say "Yes" — Goal = Get a Reply)
 
-### Template C: Pattern Educators & Texas Podcasts (For **TroutSupport**, **Bite Me Podcast**, **The Salty Yak**, **Galveston Fishing Podcast**, **Straight Bassin**)
-> **Subject:** Texas-built "OpSec" fishing app — teaching conditions, not burning pins
+#### A. Short IG / TikTok DM Template (Under 50 Words — For Creators <15K)
+> Hey [Name], been following your kayak trips around [Trinity Bay / West Bay / local spot]—that redfish you pulled out last week was a tank.
 >
-> Hey [Name] — Houston Army vet and software builder here. Your whole philosophy—teaching anglers to read barometric fronts, wind, tides, and structure instead of chasing burned GPS pins—is the exact reason I built **AnglerIQ**.
+> I built a local-first fishing app (**Angler Command**) with offline TX depth charts, tide/bite outlooks, and strict GPS privacy so nobody can poach your spots.
 >
-> Instead of crowding spots like Fishbrain or forcing anglers to stack $200/yr of separate weather, tide, and map subscriptions, AnglerIQ puts live 7-day NWS front shifts, bite pace windows, offline structure packs, and a zero-leak private catch vault on one screen.
+> Would love to hook you up with free lifetime access to test on your next trip. Mind if I send over the link?
+
+#### B. Email Template (For YouTubers & Accounts >15K)
+> **Subject:** Quick question about your [Trinity Bay / Galveston] videos
 >
-> Would love to give you early Founders access to tear apart and test—and if you think it's worth talking about on the show/site, set up a custom listener code + Founders Lifetime bundle. Let me know if I can send you the beta link!
+> Hey [Name],
+>
+> Loved your recent breakdown on [specific video topic/lure]. Your audience clearly trusts your local knowledge around the Houston/Gulf Coast area.
+>
+> I'm a local angler and developer here in Houston, and I just built **Angler Command**—a pocket scouting tool built specifically to solve the headaches of apps like Fishbrain. It packs offline depth contours (**Recon Maps**), real-time USGS flow/tides, barometric bite scores, and zero-leak GPS privacy (**Blackout Pins** & **Vault Mode**—no public spot-burning).
+>
+> I'm looking to partner with a handful of local Texas creators to put it through its paces on the water. I'd love to give you free lifetime pro access—and if you're open to featuring it on your channel, we can talk about a paid collab or an affiliate split where you earn recurring revenue on every angler you bring in.
+>
+> Open to checking it out?
+>
+> Tight lines,
+> Nick
+
+#### C. Veteran-to-Veteran Variant (For **MDLR Fishing**, **Old 18 Outfitters** & **Heroes on the Water**)
+> **Subject:** Houston Army vet — quick question on your [Galveston / Freeport] kayak videos
+>
+> Hey Mark — Semper Fi from a 12-year Army vet here in Houston. Respect how you break down tide and wind patterns while keeping your marsh pins protected for your Patreon crew.
+>
+> I built **Angler Command** here in Houston to fix Fishbrain spot-burning: offline TX depth contours (**Recon Maps**), NWS barometric/tide bite scores, and strict **Vault Mode** / **Blackout Pins** privacy.
+>
+> Would love to unlock free Lifetime Founder access for you + set up a `MDLR` 25%–30% recurring rev-share code if it earns a spot in your kayak. Mind if I shoot over the beta link?
+>
+> Tight lines,
+> Nick
+
+### Step 5: Budget-Friendly Offer Stack & Usage Rights
+1. **Free Lifetime Pro + Founder Insider Perk:** Unlock Lifetime Pro and offer to custom-tune or prioritize their favorite local bay/lake contours (Trinity Bay, Sheldon Lake, Lake Woodlands, Moses Lake, etc.).
+2. **20%–30% Recurring Affiliate Split:** Custom promo code / tracking link paying 20%–30% recurring revenue on every paid upgrade they drive (passive gas & tackle money).
+3. **30-Second Water-Clip Usage Rights:** Whenever a micro-creator films a clean 30-second clip using **Angler Command** on the water, ask permission to repost/run that raw clip on our channels—authentic on-the-water UGC beats polished ads every time.
+
+### Step 6: Follow-Up Rules (Where 70%+ of Replies Happen)
+- **Wait 4–5 Days**, then send **one** short, zero-pressure bump:
+  > *"Hey [Name], just bumping this in case it got buried while you were out on the water. Happy to shoot over a free lifetime pass whenever you want to test it out!"*
+- **Hard Cap at 1–2 Follow-Ups:** Houston/Galveston kayak and inshore creators talk to each other constantly—staying low-pressure protects **Angler Command**'s local reputation.

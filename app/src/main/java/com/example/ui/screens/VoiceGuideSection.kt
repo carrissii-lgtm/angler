@@ -245,7 +245,7 @@ fun VoiceGuideSection(
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
           putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
           putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-          putExtra(RecognizerIntent.EXTRA_PROMPT, "Ask AnglerIQ where you're fishing or what to throw…")
+          putExtra(RecognizerIntent.EXTRA_PROMPT, "Ask Angler Command where you're fishing or what to throw…")
         }
       isListening = true
       speechRecognizer.startListening(intent)
@@ -253,7 +253,7 @@ fun VoiceGuideSection(
       val fallbackIntent =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
           putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-          putExtra(RecognizerIntent.EXTRA_PROMPT, "Ask AnglerIQ where you're fishing…")
+          putExtra(RecognizerIntent.EXTRA_PROMPT, "Ask Angler Command where you're fishing…")
         }
       if (fallbackIntent.resolveActivity(context.packageManager) != null) {
         isListening = true
@@ -482,7 +482,7 @@ fun VoiceGuideSection(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-              text = if (isListening) "Listening… Tap to Stop" else "Speak to AnglerIQ AI",
+              text = if (isListening) "Listening… Tap to Stop" else "Speak to Angler Command AI",
               style = MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.SemiBold,
             )

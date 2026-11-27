@@ -303,7 +303,7 @@ fun AuthScreen(
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Text(
-            text = "AnglerIQ",
+            text = "Angler Command",
             style = MaterialTheme.typography.displaySmall,
             fontWeight = FontWeight.Bold,
             color = Color.White,

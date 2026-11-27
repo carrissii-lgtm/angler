@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">AnglerIQ</string>
+    <string name="app_name">Angler Command</string>
 
     <!-- Navigation -->
     <string name="nav_map">Map</string>

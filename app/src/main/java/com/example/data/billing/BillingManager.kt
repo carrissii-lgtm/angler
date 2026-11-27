@@ -172,7 +172,7 @@ class BillingManager(context: Context) {
         paywallEnabled = initialPaywallEnabled(),
         isPro = hasValidOfflineProCache(),
         activePlanLabel =
-          if (hasValidOfflineProCache()) prefs.getString(KEY_CACHED_PLAN_LABEL, "AnglerIQ Pro (Offline)")
+          if (hasValidOfflineProCache()) prefs.getString(KEY_CACHED_PLAN_LABEL, "Angler Command Pro (Offline)")
           else null,
       )
     )
@@ -621,7 +621,7 @@ class BillingManager(context: Context) {
       it.copy(
         isPro = true,
         activePlanLabel = planLabel,
-        statusMessage = "AnglerIQ Pro unlocked via Google Play.",
+        statusMessage = "Angler Command Pro unlocked via Google Play.",
         errorMessage = null,
       )
     }

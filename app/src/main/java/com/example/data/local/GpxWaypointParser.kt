@@ -253,10 +253,10 @@ object GpxWaypointParser {
         buildString {
           appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
           appendLine(
-            """<gpx version="1.1" creator="AnglerIQ" xmlns="http://www.topografix.com/GPX/1/1">"""
+            """<gpx version="1.1" creator="Angler Command" xmlns="http://www.topografix.com/GPX/1/1">"""
           )
           appendLine("  <metadata>")
-          appendLine("    <name>AnglerIQ Offline Waypoints</name>")
+          appendLine("    <name>Angler Command Offline Waypoints</name>")
           appendLine("    <time>$nowIso</time>")
           appendLine("  </metadata>")
           waypoints.forEach { wp ->

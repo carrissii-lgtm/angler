@@ -254,7 +254,7 @@ fun ZeroKnowledgeLockOverlay(
               @Suppress("DEPRECATION")
               val intent =
                 keyguardManager?.createConfirmDeviceCredentialIntent(
-                  "Unlock AnglerIQ Vault",
+                  "Unlock Angler Command Vault",
                   "Confirm your device screen lock or biometric to view private waypoints & catches.",
                 )
               if (intent != null) {
@@ -409,7 +409,7 @@ fun VaultLockSettingsSheet(
           Column(modifier = Modifier.weight(1f)) {
             Text("Auto-Lock on App Launch", style = MaterialTheme.typography.titleSmall)
             Text(
-              "Require PIN or Biometric every time AnglerIQ opens.",
+              "Require PIN or Biometric every time Angler Command opens.",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

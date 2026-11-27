@@ -136,7 +136,7 @@ fun ProPaywallSheet(
           }
           Column {
             Text(
-              text = "AnglerIQ Pro",
+              text = "Angler Command Pro",
               style = MaterialTheme.typography.headlineSmall,
               fontWeight = FontWeight.ExtraBold,
             )
@@ -210,7 +210,7 @@ fun ProPaywallSheet(
             )
             Column {
               Text(
-                text = billingState.activePlanLabel ?: "AnglerIQ Pro Active",
+                text = billingState.activePlanLabel ?: "Angler Command Pro Active",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -236,7 +236,7 @@ fun ProPaywallSheet(
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           Text(
-            text = "Included with AnglerIQ Pro",
+            text = "Included with Angler Command Pro",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
           )

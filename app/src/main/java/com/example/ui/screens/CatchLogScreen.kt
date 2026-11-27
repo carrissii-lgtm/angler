@@ -233,7 +233,7 @@ fun CatchLogScreen(
                     Intent(Intent.ACTION_SEND).apply {
                       type = mime
                       putExtra(Intent.EXTRA_STREAM, uri)
-                      putExtra(Intent.EXTRA_SUBJECT, "AnglerIQ Vault Export ($format)")
+                      putExtra(Intent.EXTRA_SUBJECT, "Angler Command Vault Export ($format)")
                       addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                   context.startActivity(Intent.createChooser(shareIntent, "Export Catch Vault ($format)"))

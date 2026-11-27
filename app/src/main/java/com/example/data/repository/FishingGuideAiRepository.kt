@@ -577,7 +577,7 @@ class FishingGuideAiRepository {
     return try {
       val dateStr = SimpleDateFormat("MMMM d, yyyy", Locale.US).format(Date())
       val prompt = buildString {
-        appendLine("You are AnglerIQ's local fishing guide & fisheries biologist engine.")
+        appendLine("You are Angler Command's local fishing guide & fisheries biologist engine.")
         appendLine("An angler just opened the app at this location and wants to immediately know: 'This is where you are, these are the lakes/rivers/bayous/creeks/bays here, these are the fish in them, and this is the exact tackle to catch them.'")
         appendLine()
         appendLine("Target Location: $locationLabel")
@@ -1033,7 +1033,7 @@ class FishingGuideAiRepository {
           }
 
       val promptText = buildString {
-        appendLine("You are AnglerIQ, an expert voice-controlled fishing guide and tackle strategist.")
+        appendLine("You are Angler Command, an expert voice-controlled fishing guide and tackle strategist.")
         appendLine("User question / voice command: \"$userQuery\"")
         appendLine()
         appendLine("=== USER LOCATION & ACTIVE WATER BODY ===")

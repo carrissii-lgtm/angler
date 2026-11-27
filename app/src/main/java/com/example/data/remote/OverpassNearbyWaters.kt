@@ -434,7 +434,7 @@ class OverpassNearbyWatersClient(
     const val PER_ENDPOINT_TIMEOUT_MS = 12_000L
     const val OVERALL_TIMEOUT_MS = 15_000L
 
-    private const val USER_AGENT = "AnglerIQ/1.0 (nearby water lookup; https://github.com/carrissii-lgtm/angler)"
+    private const val USER_AGENT = "Angler Command/1.0 (nearby water lookup; https://github.com/carrissii-lgtm/angler)"
     private const val CACHE_TTL_MS = 6L * 60L * 60L * 1000L
 
     private fun defaultHttpClient(): OkHttpClient =

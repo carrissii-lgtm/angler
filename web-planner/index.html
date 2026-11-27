@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AnglerIQ — Night-Before Desktop Trip Planner</title>
+  <title>Angler Command — Night-Before Desktop Trip Planner</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -15,7 +15,7 @@
     <div class="flex items-center gap-3">
       <span class="h-8 w-8 rounded-lg bg-[#6BC7DA] text-[#032D36] font-black text-sm flex items-center justify-center">IQ</span>
       <div>
-        <div class="font-bold text-sm text-white">AnglerIQ Desktop Trip Planner</div>
+        <div class="font-bold text-sm text-white">Angler Command Desktop Trip Planner</div>
         <div class="text-[11px] text-[#9AB4BD]">Research spots, tackle shops &amp; baits the night before — push straight to your phone</div>
       </div>
     </div>
@@ -82,7 +82,7 @@
         <h2 class="text-base font-bold text-white">Push Trip to Your Phone</h2>
         <button id="closeModal" class="text-xs text-[#9AB4BD] hover:text-white">Close</button>
       </div>
-      <p class="text-xs text-[#9AB4BD]">Scan this QR code with your phone, open the deep link, or download the GPX file to load every spot, tackle shop, and bait into AnglerIQ.</p>
+      <p class="text-xs text-[#9AB4BD]">Scan this QR code with your phone, open the deep link, or download the GPX file to load every spot, tackle shop, and bait into Angler Command.</p>
       <div id="qrcode" class="bg-white p-3 rounded-xl w-fit mx-auto"></div>
       <div class="space-y-2">
         <input id="deepLinkField" type="text" readonly class="w-full text-[11px] font-mono bg-[#08171C] border border-[#2B4B56] rounded-lg px-2.5 py-2 text-[#6BC7DA]" />
@@ -225,11 +225,11 @@
 
     document.getElementById('downloadGpxBtn').addEventListener('click', () => {
       const wpts = state.spots.map(s => `  <wpt lat="${s.lat}" lon="${s.lon}"><name>[${s.category}] ${s.name}</name><desc>${s.notes}</desc></wpt>`).join('\n');
-      const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="AnglerIQ Desktop">\n${wpts}\n</gpx>`;
+      const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Angler Command Desktop">\n${wpts}\n</gpx>`;
       const blob = new Blob([gpx], { type: 'application/gpx+xml' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'angleriq-trip.gpx';
+      a.download = 'angler-command-trip.gpx';
       a.click();
     });
 

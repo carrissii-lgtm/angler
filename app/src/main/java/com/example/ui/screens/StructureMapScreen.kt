@@ -2316,7 +2316,7 @@ fun StructureMapScreen(
             }
           }
           Text(
-            text = "AnglerIQ v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            text = "Angler Command v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("map_build_version_label"),

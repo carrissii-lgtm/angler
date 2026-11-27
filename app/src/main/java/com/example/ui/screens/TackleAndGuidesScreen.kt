@@ -328,7 +328,7 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
                   onClick = { viewModel.openProPaywall(ProFeature.SMART_TACKLE_ENGINE) },
                   modifier = Modifier.fillMaxWidth(),
                 ) {
-                  Text("Unlock Picks #3–#${recommendations.size} (AnglerIQ Pro)")
+                  Text("Unlock Picks #3–#${recommendations.size} (Angler Command Pro)")
                 }
               }
             }

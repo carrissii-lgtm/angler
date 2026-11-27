@@ -1510,7 +1510,7 @@ class AnglerViewModel(
         onFailure = { err ->
           _voiceGuideState.value =
             VoiceGuideUiState.Error(
-              err.localizedMessage ?: "Failed to reach AnglerIQ AI Guide. Please try again."
+              err.localizedMessage ?: "Failed to reach Angler Command AI Guide. Please try again."
             )
         },
       )
@@ -1847,7 +1847,7 @@ class AnglerViewModel(
   suspend fun identifyLurePhoto(context: Context, uri: Uri): Result<LureVisionIdentification> {
     if (!canAccessFeature(ProFeature.AI_GUIDE_AND_VISION)) {
       openProPaywall(ProFeature.AI_GUIDE_AND_VISION)
-      return Result.failure(IllegalStateException("AnglerIQ Pro required for AI Lure Vision."))
+      return Result.failure(IllegalStateException("Angler Command Pro required for AI Lure Vision."))
     }
     return guideAiRepository.identifyLureFromUri(context, uri)
   }
