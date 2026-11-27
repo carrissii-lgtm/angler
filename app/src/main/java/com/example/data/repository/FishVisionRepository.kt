@@ -159,15 +159,45 @@ class FishVisionRepository {
       optionalProperties = listOf("estimatedLengthIn", "estimatedWeightLbs"),
     )
 
-  private val model by lazy {
-    Firebase.ai.generativeModel(
-      modelName = "gemini-3.8-flash",
-      generationConfig =
-        generationConfig {
-          responseMimeType = "application/json"
-          responseSchema = this@FishVisionRepository.responseSchema
-        },
-    )
+  private val candidateModels = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-3.8-flash")
+
+  private suspend fun generateWithModelFallback(
+    bitmap: Bitmap,
+    prompt: String,
+  ): com.google.firebase.ai.type.GenerateContentResponse {
+    var lastError: Throwable? = null
+    for (modelName in candidateModels) {
+      try {
+        val m =
+          Firebase.ai.generativeModel(
+            modelName = modelName,
+            generationConfig =
+              generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = this@FishVisionRepository.responseSchema
+              },
+          )
+        return m.generateContent(
+          content {
+            image(bitmap)
+            text(prompt)
+          }
+        )
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Throwable) {
+        lastError = e
+        val msg = e.message.orEmpty()
+        val retryableModelErr =
+          msg.contains("not found", ignoreCase = true) ||
+            msg.contains("404") ||
+            msg.contains("endpoint", ignoreCase = true) ||
+            msg.contains("not supported", ignoreCase = true) ||
+            msg.contains("model", ignoreCase = true)
+        if (!retryableModelErr) throw e
+      }
+    }
+    throw (lastError ?: IllegalStateException("No compatible Gemini Vision model available."))
   }
 
   suspend fun identifyFishFromUri(
@@ -227,12 +257,7 @@ class FishVisionRepository {
 
       val response =
         withTimeout(60_000L) {
-          model.generateContent(
-            content {
-              image(bitmap)
-              text(prompt)
-            }
-          )
+          generateWithModelFallback(bitmap, prompt)
         }
 
       val jsonText =

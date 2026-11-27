@@ -365,7 +365,18 @@ fun WaterBodyIntelSheet(
           }
 
           // Overview card
-          if (intel.overview.isNotBlank()) {
+          val displayOverview =
+            intel.overview.takeUnless {
+              it.startsWith("Species notes unavailable", ignoreCase = true) ||
+                it.contains("all endpoints failed", ignoreCase = true)
+            } ?: "Live weather, barometric pressure trend, and OpenStreetMap water bodies around ${intel.locationName}."
+          val displayLookupNote =
+            intel.nearbyWatersLookupNote?.takeUnless {
+              it.startsWith("Species notes unavailable", ignoreCase = true) ||
+                it.contains("all endpoints failed", ignoreCase = true) ||
+                it.contains("endpoint", ignoreCase = true)
+            }
+          if (displayOverview.isNotBlank()) {
             Surface(
               color = MaterialTheme.colorScheme.surfaceContainerLow,
               shape = RoundedCornerShape(14.dp),
@@ -385,7 +396,7 @@ fun WaterBodyIntelSheet(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                   Text(
-                    text = intel.overview,
+                    text = displayOverview,
                     style = MaterialTheme.typography.bodyMedium,
                   )
                   Text(
@@ -408,7 +419,7 @@ fun WaterBodyIntelSheet(
                   onSelectNearbyWater(water)
                   selectedTab = IntelTab.SPECIES
                 },
-                lookupNote = intel.nearbyWatersLookupNote,
+                lookupNote = displayLookupNote,
               )
             }
 
@@ -457,10 +468,14 @@ private fun SpeciesIntelSection(
   onLogSpecies: (LocationFishSpecies) -> Unit,
 ) {
   if (intel.species.isEmpty()) {
+    val cleanNote =
+      intel.nearbyWatersLookupNote?.takeIf {
+        it.isNotBlank() &&
+          !it.startsWith("Species notes unavailable", ignoreCase = true) &&
+          !it.contains("endpoint", ignoreCase = true)
+      }
     Text(
-      text =
-        intel.nearbyWatersLookupNote?.takeIf { it.isNotBlank() }
-          ?: "No species records returned for this spot. Tap Refresh to try again.",
+      text = cleanNote ?: "Tap Refresh to load local species patterns for this spot.",
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

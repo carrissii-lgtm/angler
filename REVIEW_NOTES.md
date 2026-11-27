@@ -1,6 +1,6 @@
 # AnglerIQ status & review notes (updated 2026-11-26)
 
-Synced `main` to `bbcdb7d` (`v1.0.6`, `versionCode = 6`, `applicationId = "com.angleriq.app"`).
+Synced `main` to `v1.0.8` (`versionCode = 8`, `applicationId = "com.angleriq.app"`).
 
 ## Resolved since 281b265
 - [x] `app/google-services.json` added and `applicationId` updated to `com.angleriq.app` (`51377fe`)
@@ -40,7 +40,10 @@ Synced `main` to `bbcdb7d` (`v1.0.6`, `versionCode = 6`, `applicationId = "com.a
    - Re-encoded saved catch photos via `Bitmap.compress` (stripping 100% of GPS/EXIF metadata) and added optional `photoBase64` thumbnails to Anglers Club feed & leaderboard.
 - [x] 6. **Fish ID Prompt Cleanup & Gemini Quota Guard (`VoiceGuideSection.kt`, `StructureMapScreen.kt`, `FishingGuideAiRepository.kt`, `FishVisionRepository.kt`):**
    - Removed hardcoded `"McGregor Square"` prompt chips/placeholders in favor of local fish/water/condition quick chips and added per-session fair-use guard (`AiFairUseGuard`).
-- [x] 7. **Smart Tackle Box — Snap-a-Lure Scanner & Lure Visuals (`TackleAndGuidesScreen.kt`, `FishingGuideAiRepository.kt`, `AnglerViewModel.kt`):**
+- [x] 7. **Smart Tackle Box — Snap-a-Lure Scanner & Real Studio Lure Photos (`TackleAndGuidesScreen.kt`, `FishingGuideAiRepository.kt`, `AnglerViewModel.kt`, `res/drawable-nodpi/lure_*.jpg`):**
    - Added **Snap / Upload Lure Photo to Auto-Identify** in `AddTackleDialog` using Gemini Vision.
-   - Added Compose `Canvas` lure illustrations (hollow frog, Texas-rigged worm/senko, chatterbait, spinnerbait, crankbait, popping cork, spoon, jig) alongside explicit Color and Size badges on recommendation and tackle cards.
+   - Replaced cartoon vector lure icons (`v1.0.8`) with 8 photorealistic studio lure photographs (`lure_hollow_frog`, `lure_texas_worm`, `lure_chatterbait`, `lure_spinnerbait`, `lure_crankbait`, `lure_popping_cork`, `lure_spoon`, `lure_jig`) alongside explicit Color and Size badges on recommendation and tackle cards.
+- [x] 8. **Startup Endpoint & Species Note Cleanup (`FishingGuideAiRepository.kt`, `FishVisionRepository.kt`, `OverpassNearbyWaters.kt`, `AnglerViewModel.kt`, `WaterBodyIntelSheet.kt`):**
+   - Added automatic Gemini Flash model fallback (`gemini-2.5-flash` -> `gemini-2.0-flash` -> `gemini-3.8-flash`) so invalid model endpoints never drop Spot Intel or Fish ID.
+   - Extended cold-start Overpass timeouts, populated regional freshwater/inshore fallback species when offline or unauthenticated, and suppressed raw `"Species notes unavailable"` / `"endpoint"` diagnostic banners on launch (`v1.0.8`).
 

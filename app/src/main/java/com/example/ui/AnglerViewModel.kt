@@ -1207,24 +1207,22 @@ class AnglerViewModel(
           }
         result.fold(
           onSuccess = { intel ->
-            applyIntelIfBetter(intel, cacheKey, intel.nearbyWatersLookupNote?.takeIf { it.isNotBlank() })
+            val bannerNote =
+              intel.nearbyWatersLookupNote?.takeIf { note ->
+                note.isNotBlank() &&
+                  !note.startsWith(SpotIntelFallback.SPECIES_NOTES_UNAVAILABLE) &&
+                  !note.contains("Nearby waters are from OpenStreetMap", ignoreCase = true) &&
+                  !note.contains("endpoint", ignoreCase = true)
+              }
+            applyIntelIfBetter(intel, cacheKey, bannerNote)
           },
           onFailure = { err ->
             if (LastGoodSpotCache.isOsmQuality(displayedIntel())) {
-              _statusBanner.value = SpotIntelFallback.SPECIES_NOTES_UNAVAILABLE
+              _statusBanner.value = null
               return@fold
             }
             lastGoodOsmFallback(label, lat, lon)?.let { cached ->
-              val noted =
-                cached.copy(
-                  nearbyWatersLookupNote =
-                    cached.nearbyWatersLookupNote ?: SpotIntelFallback.noteForGeminiFailure(hasOsmWaters = true),
-                )
-              applyIntelIfBetter(
-                noted,
-                cacheKey,
-                SpotIntelFallback.SPECIES_NOTES_UNAVAILABLE,
-              )
+              applyIntelIfBetter(cached.copy(nearbyWatersLookupNote = null), cacheKey, null)
               return@fold
             }
             // Never block Nearby Waters with a red App Check / Gemini card.
@@ -1235,10 +1233,7 @@ class AnglerViewModel(
                 lon = lon,
                 weather = weather,
                 waters = emptyList(),
-                note = SpotIntelFallback.noteForGeminiFailure(
-                  hasOsmWaters = false,
-                  osmLookupError = err.localizedMessage,
-                ),
+                note = "Tap Refresh when signal improves to load nearby waters.",
               ),
               cacheKey,
             )

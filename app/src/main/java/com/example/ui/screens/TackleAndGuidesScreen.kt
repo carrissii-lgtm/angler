@@ -9,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -74,14 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -606,15 +598,15 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
   }
 }
 
-internal enum class LureVisualKind(val label: String) {
-  HOLLOW_FROG("Hollow Frog"),
-  TEXAS_WORM("Worm / Senko"),
-  CHATTERBAIT("ChatterBait"),
-  SPINNERBAIT("Spinnerbait"),
-  CRANKBAIT("Crank / Jerkbait"),
-  POPPING_CORK("Popping Cork"),
-  SPOON("Flash Spoon"),
-  JIG("Skirted Jig"),
+internal enum class LureVisualKind(val label: String, val drawableRes: Int) {
+  HOLLOW_FROG("Hollow Frog", R.drawable.lure_hollow_frog),
+  TEXAS_WORM("Worm / Senko", R.drawable.lure_texas_worm),
+  CHATTERBAIT("ChatterBait", R.drawable.lure_chatterbait),
+  SPINNERBAIT("Spinnerbait", R.drawable.lure_spinnerbait),
+  CRANKBAIT("Crank / Jerkbait", R.drawable.lure_crankbait),
+  POPPING_CORK("Popping Cork", R.drawable.lure_popping_cork),
+  SPOON("Flash Spoon", R.drawable.lure_spoon),
+  JIG("Skirted Jig", R.drawable.lure_jig),
 }
 
 internal fun inferLureVisualKind(title: String, category: String = ""): LureVisualKind {
@@ -685,230 +677,27 @@ private fun LureIllustrationBadge(
   modifier: Modifier = Modifier,
 ) {
   val palette = remember(colorHint) { resolveLurePalette(colorHint) }
-  val hookColor = Color(0xFF546E7A)
   Surface(
-    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+    color = Color(0xFF1A2026),
     shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-    modifier = modifier.size(width = 72.dp, height = 54.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+    modifier = modifier.size(width = 82.dp, height = 68.dp),
   ) {
-    Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
-      val w = size.width
-      val h = size.height
-      val cy = h * 0.52f
-      when (kind) {
-        LureVisualKind.HOLLOW_FROG -> {
-          // Trailing dual silicone legs
-          val leg1 =
-            Path().apply {
-              moveTo(w * 0.66f, cy - h * 0.08f)
-              quadraticTo(w * 0.84f, cy - h * 0.28f, w * 0.97f, cy - h * 0.12f)
-            }
-          val leg2 =
-            Path().apply {
-              moveTo(w * 0.66f, cy + h * 0.10f)
-              quadraticTo(w * 0.84f, cy + h * 0.32f, w * 0.97f, cy + h * 0.16f)
-            }
-          drawPath(leg1, palette.accent, style = Stroke(width = 2.6f, cap = StrokeCap.Round))
-          drawPath(leg2, palette.accent, style = Stroke(width = 2.6f, cap = StrokeCap.Round))
-          // Plump frog body
-          drawOval(
-            color = palette.body,
-            topLeft = Offset(w * 0.12f, cy - h * 0.28f),
-            size = Size(w * 0.58f, h * 0.56f),
-          )
-          // Belly highlight + tucked weedless hook tip
-          drawArc(
-            color = palette.flash,
-            startAngle = 20f,
-            sweepAngle = 140f,
-            useCenter = false,
-            topLeft = Offset(w * 0.18f, cy - h * 0.18f),
-            size = Size(w * 0.46f, h * 0.40f),
-            style = Stroke(width = 2.2f),
-          )
-          drawCircle(Color(0xFFFFF176), radius = 3.6f, center = Offset(w * 0.26f, cy - h * 0.20f))
-          drawCircle(Color.Black, radius = 1.7f, center = Offset(w * 0.25f, cy - h * 0.20f))
-          drawCircle(hookColor, radius = 2.2f, center = Offset(w * 0.08f, cy), style = Stroke(width = 1.6f))
-        }
-
-        LureVisualKind.TEXAS_WORM -> {
-          // Bullet weight nose cone
-          val bullet =
-            Path().apply {
-              moveTo(w * 0.06f, cy)
-              lineTo(w * 0.19f, cy - h * 0.14f)
-              lineTo(w * 0.19f, cy + h * 0.14f)
-              close()
-            }
-          drawPath(bullet, hookColor)
-          // Offset EWG hook belly curve
-          val hook =
-            Path().apply {
-              moveTo(w * 0.20f, cy)
-              quadraticTo(w * 0.34f, cy + h * 0.38f, w * 0.48f, cy - h * 0.02f)
-            }
-          drawPath(hook, hookColor, style = Stroke(width = 2.0f, cap = StrokeCap.Round))
-          // Segmented S-curve Senko / ribbon worm
-          val worm =
-            Path().apply {
-              moveTo(w * 0.20f, cy)
-              cubicTo(w * 0.42f, cy - h * 0.32f, w * 0.66f, cy + h * 0.36f, w * 0.95f, cy - h * 0.08f)
-            }
-          drawPath(worm, palette.body, style = Stroke(width = 6.5f, cap = StrokeCap.Round))
-          drawPath(worm, palette.accent.copy(alpha = 0.55f), style = Stroke(width = 2.2f, cap = StrokeCap.Round))
-        }
-
-        LureVisualKind.CHATTERBAIT -> {
-          // Hex coffin vibration blade at nose
-          val blade =
-            Path().apply {
-              moveTo(w * 0.06f, cy - h * 0.28f)
-              lineTo(w * 0.20f, cy - h * 0.34f)
-              lineTo(w * 0.25f, cy - h * 0.04f)
-              lineTo(w * 0.12f, cy + h * 0.06f)
-              close()
-            }
-          drawPath(blade, Color(0xFFCFD8DC))
-          drawPath(blade, hookColor, style = Stroke(width = 1.5f))
-          // Jig head
-          drawCircle(palette.body, radius = h * 0.17f, center = Offset(w * 0.34f, cy))
-          drawCircle(Color.White, radius = 2.6f, center = Offset(w * 0.33f, cy - 2f))
-          // Skirt + shad trailer
-          for (i in -2..2) {
-            drawLine(
-              color = if (i % 2 == 0) palette.body else palette.accent,
-              start = Offset(w * 0.40f, cy + i * 2.2f),
-              end = Offset(w * 0.84f, cy + i * 4.5f),
-              strokeWidth = 2.3f,
-              cap = StrokeCap.Round,
-            )
-          }
-          drawOval(palette.flash, topLeft = Offset(w * 0.80f, cy - h * 0.16f), size = Size(w * 0.14f, h * 0.32f))
-        }
-
-        LureVisualKind.SPINNERBAIT -> {
-          // Safety-pin wire frame
-          val wire =
-            Path().apply {
-              moveTo(w * 0.18f, cy - h * 0.34f)
-              lineTo(w * 0.56f, cy - h * 0.36f)
-              moveTo(w * 0.18f, cy - h * 0.34f)
-              lineTo(w * 0.10f, cy - h * 0.14f)
-              lineTo(w * 0.34f, cy + h * 0.18f)
-            }
-          drawPath(wire, hookColor, style = Stroke(width = 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-          // Double willow flash blades
-          drawOval(Color(0xFFFFD54F), topLeft = Offset(w * 0.34f, cy - h * 0.44f), size = Size(w * 0.20f, h * 0.14f))
-          drawOval(Color(0xFFECEFF1), topLeft = Offset(w * 0.58f, cy - h * 0.46f), size = Size(w * 0.32f, h * 0.18f))
-          // Lower head + skirt
-          drawCircle(palette.body, radius = h * 0.15f, center = Offset(w * 0.38f, cy + h * 0.18f))
-          for (i in -2..2) {
-            drawLine(
-              color = if (i % 2 == 0) palette.body else palette.accent,
-              start = Offset(w * 0.44f, cy + h * 0.18f),
-              end = Offset(w * 0.88f, cy + h * 0.18f + i * 3.5f),
-              strokeWidth = 2.2f,
-              cap = StrokeCap.Round,
-            )
-          }
-        }
-
-        LureVisualKind.CRANKBAIT -> {
-          // Polycarbonate diving lip
-          drawLine(
-            color = Color(0xFFB0BEC5),
-            start = Offset(w * 0.18f, cy + h * 0.04f),
-            end = Offset(w * 0.04f, cy + h * 0.28f),
-            strokeWidth = 3.2f,
-            cap = StrokeCap.Round,
-          )
-          // Minnow/squarebill body + tail
-          drawOval(
-            color = palette.body,
-            topLeft = Offset(w * 0.15f, cy - h * 0.24f),
-            size = Size(w * 0.64f, h * 0.44f),
-          )
-          val tail =
-            Path().apply {
-              moveTo(w * 0.77f, cy - h * 0.04f)
-              lineTo(w * 0.94f, cy - h * 0.18f)
-              lineTo(w * 0.94f, cy + h * 0.14f)
-              close()
-            }
-          drawPath(tail, palette.accent)
-          drawCircle(Color.White, radius = 3.2f, center = Offset(w * 0.27f, cy - h * 0.06f))
-          drawCircle(Color.Black, radius = 1.5f, center = Offset(w * 0.27f, cy - h * 0.06f))
-          // Belly & tail trebles
-          drawLine(hookColor, Offset(w * 0.45f, cy + h * 0.20f), Offset(w * 0.45f, cy + h * 0.38f), strokeWidth = 1.7f)
-          drawLine(hookColor, Offset(w * 0.78f, cy + h * 0.10f), Offset(w * 0.84f, cy + h * 0.30f), strokeWidth = 1.7f)
-        }
-
-        LureVisualKind.POPPING_CORK -> {
-          // Wire stem + high-vis cupped cork float
-          drawLine(hookColor, Offset(w * 0.26f, h * 0.10f), Offset(w * 0.26f, h * 0.78f), strokeWidth = 1.8f)
-          drawRoundRect(
-            color = Color(0xFFFF6D00),
-            topLeft = Offset(w * 0.16f, h * 0.22f),
-            size = Size(w * 0.20f, h * 0.38f),
-            cornerRadius = CornerRadius(6f, 6f),
-          )
-          drawCircle(Color(0xFFFFD54F), radius = 2.6f, center = Offset(w * 0.26f, h * 0.16f))
-          // Leader to shrimp bait
-          drawLine(hookColor, Offset(w * 0.26f, h * 0.78f), Offset(w * 0.62f, h * 0.68f), strokeWidth = 1.4f)
-          drawOval(palette.body, topLeft = Offset(w * 0.56f, h * 0.50f), size = Size(w * 0.34f, h * 0.26f))
-          drawLine(palette.accent, Offset(w * 0.88f, h * 0.62f), Offset(w * 0.97f, h * 0.52f), strokeWidth = 2.0f)
-        }
-
-        LureVisualKind.SPOON -> {
-          // Teardrop metallic spoon + red strike tab + hook
-          drawOval(
-            color = Color(0xFFFFCA28),
-            topLeft = Offset(w * 0.16f, cy - h * 0.26f),
-            size = Size(w * 0.58f, h * 0.52f),
-          )
-          drawArc(
-            color = Color(0xFFFFF8E1),
-            startAngle = 200f,
-            sweepAngle = 120f,
-            useCenter = false,
-            topLeft = Offset(w * 0.24f, cy - h * 0.18f),
-            size = Size(w * 0.42f, h * 0.34f),
-            style = Stroke(width = 2.4f, cap = StrokeCap.Round),
-          )
-          drawCircle(hookColor, radius = 2.8f, center = Offset(w * 0.11f, cy), style = Stroke(width = 1.6f))
-          drawCircle(Color(0xFFE53935), radius = 4.0f, center = Offset(w * 0.78f, cy))
-          drawLine(hookColor, Offset(w * 0.76f, cy), Offset(w * 0.93f, cy + h * 0.16f), strokeWidth = 2.0f)
-        }
-
-        LureVisualKind.JIG -> {
-          // Football lead head + 45-deg weedguard + twin-tail craw skirt
-          drawOval(
-            color = palette.body,
-            topLeft = Offset(w * 0.14f, cy - h * 0.18f),
-            size = Size(w * 0.24f, h * 0.36f),
-          )
-          drawLine(
-            color = hookColor,
-            start = Offset(w * 0.30f, cy - h * 0.10f),
-            end = Offset(w * 0.52f, cy - h * 0.38f),
-            strokeWidth = 2.2f,
-            cap = StrokeCap.Round,
-          )
-          for (i in -2..2) {
-            drawLine(
-              color = if (i % 2 == 0) palette.body else palette.accent,
-              start = Offset(w * 0.36f, cy + i * 2f),
-              end = Offset(w * 0.78f, cy + i * 4.2f),
-              strokeWidth = 2.4f,
-              cap = StrokeCap.Round,
-            )
-          }
-          // Twin craw claws
-          drawOval(palette.flash, topLeft = Offset(w * 0.76f, cy - h * 0.26f), size = Size(w * 0.18f, h * 0.16f))
-          drawOval(palette.flash, topLeft = Offset(w * 0.76f, cy + h * 0.10f), size = Size(w * 0.18f, h * 0.16f))
-        }
-      }
+    Box(modifier = Modifier.fillMaxSize()) {
+      Image(
+        painter = painterResource(id = kind.drawableRes),
+        contentDescription = kind.label,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+      )
+      Box(
+        modifier =
+          Modifier.align(Alignment.BottomEnd)
+            .padding(4.dp)
+            .size(10.dp)
+            .clip(CircleShape)
+            .background(palette.body)
+      )
     }
   }
 }

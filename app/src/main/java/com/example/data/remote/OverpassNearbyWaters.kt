@@ -375,7 +375,7 @@ class OverpassNearbyWatersClient(
         OverpassLookupResult(
           waters = emptyList(),
           errorMessage =
-            "Couldn't reach OpenStreetMap Overpass (${errors.joinToString("; ").ifBlank { "all endpoints failed or timed out" }}).",
+            "Nearby waters couldn't refresh right now — tap Refresh when signal improves.",
         )
       }
     }
@@ -431,18 +431,18 @@ class OverpassNearbyWatersClient(
         "https://overpass.kumi.systems/api/interpreter",
       )
 
-    const val PER_ENDPOINT_TIMEOUT_MS = 8_000L
-    const val OVERALL_TIMEOUT_MS = 10_000L
+    const val PER_ENDPOINT_TIMEOUT_MS = 12_000L
+    const val OVERALL_TIMEOUT_MS = 15_000L
 
     private const val USER_AGENT = "AnglerIQ/1.0 (nearby water lookup; https://github.com/carrissii-lgtm/angler)"
     private const val CACHE_TTL_MS = 6L * 60L * 60L * 1000L
 
     private fun defaultHttpClient(): OkHttpClient =
       OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(8, TimeUnit.SECONDS)
+        .connectTimeout(7, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
         .writeTimeout(5, TimeUnit.SECONDS)
-        .callTimeout(8, TimeUnit.SECONDS)
+        .callTimeout(13, TimeUnit.SECONDS)
         .build()
 
     internal fun cacheKey(lat: Double, lon: Double, radiusMeters: Int): String {
