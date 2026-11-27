@@ -612,12 +612,25 @@ internal enum class LureVisualKind(val label: String, val drawableRes: Int) {
 internal fun inferLureVisualKind(title: String, category: String = ""): LureVisualKind {
   val text = "$title $category".lowercase(Locale.US)
   return when {
-    "frog" in text || "popper" in text && "cork" !in text -> LureVisualKind.HOLLOW_FROG
-    "cork" in text || "shrimp" in text || "float" in text -> LureVisualKind.POPPING_CORK
+    "frog" in text || ("popper" in text && "cork" !in text) -> LureVisualKind.HOLLOW_FROG
+    "cork" in text || "shrimp" in text || "float" in text || "catfish" in text -> LureVisualKind.POPPING_CORK
     "chatter" in text || "bladed jig" in text -> LureVisualKind.CHATTERBAIT
-    "spinnerbait" in text || "willow" in text || "inline spinner" in text -> LureVisualKind.SPINNERBAIT
-    "spoon" in text || "blade bait" in text -> LureVisualKind.SPOON
-    "crank" in text || "squarebill" in text || "jerkbait" in text || "minnow" in text && "dropshot" !in text ->
+    "spinnerbait" in text || "willow" in text || "inline spinner" in text || "buzzbait" in text || "underspin" in text || "road runner" in text ->
+      LureVisualKind.SPINNERBAIT
+    "spoon" in text || "blade bait" in text || "kastmaster" in text -> LureVisualKind.SPOON
+    "crank" in text ||
+      "squarebill" in text ||
+      "jerkbait" in text ||
+      "mirrolure" in text ||
+      "mirrodine" in text ||
+      "corky" in text ||
+      "fat boy" in text ||
+      "spook" in text ||
+      "skitter" in text ||
+      "plopper" in text ||
+      "rat-l-trap" in text ||
+      "twitchbait" in text ||
+      ("minnow" in text && "dropshot" !in text && "silver minnow" !in text) ->
       LureVisualKind.CRANKBAIT
     "worm" in text ||
       "senko" in text ||
@@ -628,8 +641,18 @@ internal fun inferLureVisualKind(title: String, category: String = ""): LureVisu
       "ned" in text ||
       "drop-shot" in text ||
       "dropshot" in text ||
+      "paddle tail" in text ||
+      "sea shad" in text ||
+      "swimming mullet" in text ||
+      "minnowz" in text ||
+      "slam shady" in text ||
+      "matrix shad" in text ||
+      "lil' john" in text ||
+      "fluke" in text ||
+      "carolina" in text ||
       "soft plastic" in text -> LureVisualKind.TEXAS_WORM
-    "jig" in text || "punch" in text || "bucktail" in text -> LureVisualKind.JIG
+    "jig" in text || "punch" in text || "bucktail" in text || "buggs" in text || "crab" in text || "baby shad" in text ->
+      LureVisualKind.JIG
     "topwater" in text -> LureVisualKind.HOLLOW_FROG
     "spinner" in text -> LureVisualKind.SPINNERBAIT
     else -> LureVisualKind.JIG

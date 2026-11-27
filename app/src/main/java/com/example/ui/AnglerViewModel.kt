@@ -2125,107 +2125,66 @@ class AnglerViewModel(
         )
       }.sortedByDescending { it.score }
 
-    val curatedTop5 = buildList {
-      if (hasSeaweed) {
-        add(
+    val isCoastal =
+      waterIntel?.waterType?.contains("Salt", ignoreCase = true) == true ||
+        waterIntel?.waterType?.contains("Coast", ignoreCase = true) == true ||
+        waterIntel?.waterType?.contains("Inshore", ignoreCase = true) == true ||
+        com.example.data.remote.SpotIntelFallback.isLikelyCoastal(
+          waterLabel,
+          waterIntel?.latitude ?: _mapFocusTarget.value.latitude,
+          waterIntel?.longitude ?: _mapFocusTarget.value.longitude,
+        )
+
+    val scoredCatalog =
+      com.example.data.local.RegionalLureCatalog.TOP_50_LURES
+        .filter { lure ->
+          if (isCoastal) lure.waterScope == "SALTWATER" || lure.waterScope == "BOTH"
+          else lure.waterScope == "FRESHWATER" || lure.waterScope == "BOTH"
+        }
+        .map { lure ->
+          var score = 60
+          val reasons = mutableListOf<String>()
+          if (lure.targetDepth == targetDepthKey || lure.targetDepth == "MID") {
+            score += 14
+            reasons += if (deepWater) "deep structure depth" else "shallow strike zone"
+          }
+          if (hasSeaweed && lure.weedless) {
+            score += 18
+            reasons += "weedless in grass"
+          } else if (hasSeaweed && !lure.weedless) {
+            score -= 10
+          }
+          if (lure.clarityMatch == clarityKey || lure.clarityMatch == "ALL") {
+            score += 10
+            reasons += "tuned for $waterClarity water"
+          }
+          if (windy && (lure.visualKey == "SPINNERBAIT" || lure.visualKey == "SPOON" || lure.visualKey == "CHATTERBAIT" || lure.visualKey == "POPPING_CORK")) {
+            score += 8
+            reasons += "cuts ${weatherCond.windSpeedMph.roundToInt()} mph wind"
+          }
+          if ((postFrontCold || coldWater) && (lure.visualKey == "CRANKBAIT" || lure.visualKey == "TEXAS_WORM" || lure.visualKey == "JIG")) {
+            score += 6
+            reasons += "excels in ${weatherCond.frontPhase.lowercase()}"
+          }
+          val chosenColors =
+            if (clarityKey == "CLEAR" && !overcastOrLowLight) lure.bestColorsClear
+            else lure.bestColorsStained
           LureRecommendation(
             item = null,
-            title = if (deepWater) "1/2 oz Heavy Punch Rig / Texas-Rigged Craw" else "Weedless Hollow Frog / Weightless Stickbait",
-            colorAdvice =
-              if (clarityKey == "CLEAR") "Watermelon Seed or Natural Frog"
-              else "Black/Blue or Chartreuse Belly",
-            retrieveAdvice =
-              if (deepWater) "Punch through thick grass mats and shake on bottom for 3s"
-              else "Walk-the-dog over vegetation pockets with 1–2s pauses in open holes",
-            reason = "Weedless profile built for grass/seaweed in $waterClarity water under $skyLabel",
-            score = 96,
+            title = "${lure.name} (${lure.sizeSpec})",
+            colorAdvice = chosenColors,
+            retrieveAdvice = "${lure.howToFish} Rig: ${lure.rigSpec}.",
+            reason =
+              if (reasons.isEmpty()) "Proven ${if (isCoastal) "coastal" else "regional"} producer for $waterLabel ($skyLabel)"
+              else "${reasons.joinToString(" • ").replaceFirstChar { it.uppercase() }} at $waterLabel",
+            score = score.coerceIn(55, 98),
           )
-        )
-      }
-      add(
-        LureRecommendation(
-          item = null,
-          title =
-            if (clarityKey == "STAINED" || clarityKey == "MURKY") "3/8 oz Double-Willow Spinnerbait"
-            else "1/2 oz Swim Jig + Paddle-Tail Trailer",
-          colorAdvice =
-            if (clarityKey == "CLEAR") "Translucent Shad or Sexy Shad"
-            else "Chartreuse/White with Gold/Nickel blades",
-          retrieveAdvice =
-            if (windy) "Burn just under the surface along wind-blown shorelines and riprap"
-            else "Slow-roll past timber, docks, and depth transitions keeping blades thumping",
-          reason =
-            "Strong flash & vibration for $waterClarity water and ${weatherCond.windSpeedMph.roundToInt()} mph ${weatherCond.windDirection} wind at $waterLabel",
-          score = if (windy || clarityKey != "CLEAR") 95 else 89,
-        )
-      )
-      add(
-        LureRecommendation(
-          item = null,
-          title =
-            if (deepWater) "3/8–1/2 oz Football Jig + Craw Trailer"
-            else "1/4 oz Bladed Jig (ChatterBait) + Shad Trailer",
-          colorAdvice =
-            if (overcastOrLowLight || clarityKey != "CLEAR") "Black/Blue, Green Pumpkin Orange, or Fire Craw"
-            else "Green Pumpkin Shad or Pearl",
-          retrieveAdvice =
-            if (deepWater) "Cast to channel ledges/points, drag slowly keeping constant bottom contact"
-            else "Steady retrieve ticking tops of submerged brush/grass; pop free on snags",
-          reason =
-            "Adapts to ${weatherCond.frontPhase.lowercase()} (${weatherCond.pressureTrend.lowercase()} pressure) and $skyLabel",
-          score = 93,
-        )
-      )
-      add(
-        LureRecommendation(
-          item = null,
-          title =
-            if (postFrontCold || coldWater) "Suspending Jerkbait (3.5–4.5 in)"
-            else "Squarebill Crankbait (1.5 / 2.5)",
-          colorAdvice =
-            if (clarityKey == "CLEAR") "Pro Blue, Ghost Minnow, or Chrome"
-            else "Chartreuse Black Back or Red Craw",
-          retrieveAdvice =
-            if (postFrontCold || coldWater) "Twitch-twitch-pause for 4–8 seconds over 6–12 ft staging points"
-            else "Deflect off rocks, stumps, and seawalls; pause briefly right after deflection",
-          reason =
-            if (postFrontCold || coldWater) "Triggers sluggish fish in post-front/cooler water under $skyLabel"
-            else "Deflection triggers reaction strikes in $waterClarity water",
-          score = 91,
-        )
-      )
-      add(
-        LureRecommendation(
-          item = null,
-          title =
-            if (deepWater) "Drop-Shot Rig (3/16–1/4 oz) + 4\" Finesse Worm"
-            else "Wacky-Rigged 5\" Stickbait or Ned Rig (1/10 oz)",
-          colorAdvice =
-            if (clarityKey == "CLEAR") "Morning Dawn, Watermelon, or Aaron's Magic"
-            else "Black/Blue Flake or Junebug",
-          retrieveAdvice =
-            "Cast to isolated cover/docks or sonar marks; let fall on slack line and shake gently in place",
-          reason = "High-percentage finesse cleanup bait when fish pressure up in $waterLabel",
-          score = 88,
-        )
-      )
-      if (!hasSeaweed) {
-        add(
-          LureRecommendation(
-            item = null,
-            title = "3/8 oz Texas-Rigged Creature Bait or Shakey Head",
-            colorAdvice = colorAdvice,
-            retrieveAdvice = "Pitch to dock pilings, laydowns, and rocky banks; hop 6 inches at a time",
-            reason = "Covers bottom structure cleanly in $waterClarity water (${weatherCond.conditionLabel})",
-            score = 86,
-          )
-        )
-      }
-    }
+        }
+        .sortedByDescending { it.score }
 
     val combined = mutableListOf<LureRecommendation>()
     combined.addAll(scoredOwned.take(5))
-    for (candidate in curatedTop5) {
+    for (candidate in scoredCatalog) {
       if (combined.size >= 5) break
       val alreadyIncluded =
         combined.any { existing ->

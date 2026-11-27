@@ -298,9 +298,9 @@ private fun AnglerMainScaffold(
     listOf(
       AnglerTab.Map,
       AnglerTab.Catches,
-      AnglerTab.Community,
       AnglerTab.FishId,
       AnglerTab.Tackle,
+      AnglerTab.Community,
     )
   }
 

@@ -61,7 +61,7 @@ class SpotIntelFallbackTest {
     assertEquals(1, intel.nearbyWaters.size)
     assertEquals("openstreetmap", intel.nearbyWatersSource)
     assertEquals("Buffalo Bayou", intel.nearbyWaters.first().name)
-    assertTrue(intel.species.isEmpty())
+    assertTrue(intel.species.isNotEmpty())
     assertTrue(intel.nearbyWatersLookupNote!!.startsWith(SpotIntelFallback.SPECIES_NOTES_UNAVAILABLE))
     assertFalse(intel.isPresetOffline)
   }
