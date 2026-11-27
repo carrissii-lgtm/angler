@@ -47,7 +47,7 @@
     <string name="community_title">Angler Community</string>
     <string name="community_sign_in">Sign in with Google</string>
     <string name="community_post_cta">Share Catch</string>
-    <string name="community_cloud_notice">Live Cloud Community: Follow anglers, explore crowd-sourced catch locations, and exchange local tips &amp; rig advice.</string>
+    <string name="community_cloud_notice">Poach-Proof Angler Community: Share catches with zero EXIF or GPS pin leaks, follow trusted anglers, and swap rig advice without burning your spots.</string>
 
     <!-- Fish Identification & Database -->
     <string name="fish_id_title">Fish Identifier</string>
