@@ -309,9 +309,15 @@ fun AuthScreen(
             color = Color.White,
           )
           Text(
-            text = "Offline charts • Wet-hand logger • Private Vault",
+            text = "Your Water. Your Intel. No Leaks.",
             style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
             color = Color(0xFFD5ECEF),
+          )
+          Text(
+            text = "Recon Maps • Blackout Pins • Vault Mode",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color(0xFFB8DCE0),
           )
         }
       }

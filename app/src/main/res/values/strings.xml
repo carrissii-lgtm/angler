@@ -9,9 +9,9 @@
     <string name="nav_database">Fish DB</string>
 
     <!-- Map & Structure Mapping -->
-    <string name="map_title">Structure Map</string>
-    <string name="map_add_pin">Add Structure</string>
-    <string name="map_tap_to_place">Tap anywhere on the water to drop a structure pin</string>
+    <string name="map_title">Recon &amp; Structure Map</string>
+    <string name="map_add_pin">Add Blackout Pin</string>
+    <string name="map_tap_to_place">Tap anywhere on the water to drop a Blackout Pin</string>
     <string name="map_cancel_place">Cancel</string>
     <string name="map_layer_contours">Contours</string>
     <string name="map_layer_structures">Structures</string>

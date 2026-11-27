@@ -1899,7 +1899,7 @@ fun StructureMapScreen(
               )
               MapToolGridTile(
                 icon = Icons.Rounded.CloudDownload,
-                label = if (offlineTripPacks.isNotEmpty()) "Packs (${offlineTripPacks.size})" else "Offline Packs",
+                label = if (offlineTripPacks.isNotEmpty()) "Recon Maps (${offlineTripPacks.size})" else "Recon Maps",
                 highlighted = offlineTripPacks.isNotEmpty() || tripPackProgress.isDownloading,
                 modifier = Modifier.weight(1f).testTag("map_offline_trip_packs_btn"),
                 onClick = {
@@ -1945,10 +1945,10 @@ fun StructureMapScreen(
                       Intent(Intent.ACTION_SEND).apply {
                         type = "application/gpx+xml"
                         putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_SUBJECT, "AnglerIQ Offline Waypoints (.gpx)")
+                        putExtra(Intent.EXTRA_SUBJECT, "Blackout Pins Export (.gpx)")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                       }
-                    context.startActivity(Intent.createChooser(shareIntent, "Export GPX Waypoints"))
+                    context.startActivity(Intent.createChooser(shareIntent, "Export Blackout Pins (.gpx)"))
                   }
                 },
               )
@@ -1965,7 +1965,7 @@ fun StructureMapScreen(
             }
           }
 
-          // Unified Privacy & Vault Lock Card
+          // Unified Privacy & Vault Mode Card
           Surface(
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
             shape = RoundedCornerShape(16.dp),
@@ -1985,20 +1985,20 @@ fun StructureMapScreen(
                 ) {
                   Icon(
                     imageVector = Icons.Rounded.Lock,
-                    contentDescription = "Zero-Leak Location Privacy",
+                    contentDescription = "Vault Mode",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
                   )
                   Column {
                     Text(
-                      text = "Zero-Leak Location Privacy",
+                      text = "Vault Mode (Local Storage)",
                       style = MaterialTheme.typography.titleSmall,
                       fontWeight = FontWeight.Bold,
                     )
                     Text(
                       text =
-                        if (isLocationPrivate) "Spots stay local • Community pins blurred ~3.5 mi"
-                        else "Tap to hide exact GPS & keep catches private",
+                        if (isLocationPrivate) "Blackout Pins stay 100% local • Zero spot burning"
+                        else "Tap to enable Vault Mode & keep coordinates strictly local",
                       style = MaterialTheme.typography.bodySmall,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -2141,7 +2141,7 @@ fun StructureMapScreen(
               FilterChip(
                 selected = showWaypoints,
                 onClick = { showWaypoints = !showWaypoints },
-                label = { Text("Waypoints (${userWaypoints.size + selectedChart.builtInStructures.size})") },
+                label = { Text("Blackout Pins (${userWaypoints.size + selectedChart.builtInStructures.size})") },
               )
               FilterChip(
                 selected = showMyCatches,
@@ -2162,7 +2162,7 @@ fun StructureMapScreen(
                   showAddWaypointDialog = true
                 },
                 leadingIcon = { Icon(Icons.Rounded.Flag, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                label = { Text("Exact GPS Pin") },
+                label = { Text("Drop Blackout Pin") },
                 modifier = Modifier.testTag("map_exact_coords_button"),
               )
             }
@@ -2454,7 +2454,7 @@ fun StructureMapScreen(
               }
               val coordLabel =
                 if (revealExactCoords) formatCoords(wp.latitude, wp.longitude)
-                else "Coords Masked (Zero-Leak — Tap to Reveal)"
+                else "Blackout Pin Masked (Vault Mode — Tap to Reveal)"
               Text(
                 "${wp.structureType} • ${wp.bottomComposition} • $coordLabel",
                 style = MaterialTheme.typography.bodyMedium,
@@ -3021,7 +3021,7 @@ private fun AddWaypointDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Add Offline Waypoint") },
+    title = { Text("Add Blackout Pin") },
     text = {
       Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -3041,12 +3041,12 @@ private fun AddWaypointDialog(
                   "Boat Ramp Creek Mouth",
                 )
             },
-          label = { Text("Spot / Waypoint Name") },
+          label = { Text("Blackout Pin Name") },
           showSuggestionsWhenEmptyAndFocused = true,
           textFieldModifier = Modifier.testTag("waypoint_name_input"),
           modifier = Modifier.fillMaxWidth(),
         )
-        Text("Waypoint Status", style = MaterialTheme.typography.labelMedium)
+        Text("Blackout Pin Status", style = MaterialTheme.typography.labelMedium)
         Row(
           modifier = Modifier.horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(6.dp),

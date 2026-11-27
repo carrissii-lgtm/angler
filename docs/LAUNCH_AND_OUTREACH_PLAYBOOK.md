@@ -3,10 +3,23 @@
 
 ---
 
-## 1. Brand Positioning & Static Launchpad
-- **Core Hook:** **"OpSec for Your Fishing Spots — The Anti-Fishbrain."**
+## 1. Brand Positioning, Naming & Static Launchpad
+- **Finalist Brand Candidates (Verified `.com` Available via Verisign RDAP & Zero Trademark Collisions — 2026-11-26):**
+  - **`OpSec Angler`** (`opsecangler.com`, `opsecfishing.com`, `getopsecangler.com` — all **AVAILABLE**)
+  - **`ZeroBurn Fishing` / `ZeroBurn Angler`** (`zeroburnfishing.com`, `zeroburnangler.com` — **AVAILABLE**; note `zeroburnapp.com` is taken)
+  - **`Unburned Tackle` / `Unburn Tackle`** (`unburnedtackle.com`, `unburntackle.com` — **AVAILABLE**)
+  - *(Note: Legacy `AnglerIQ` collides with live apps at `angleriqapp.com` and `getangleriq.com`.)*
+- **App Store Brand Assets:**
+  - **Subtitle:** `Private Waypoints & Catch Logs — Zero Spot Burning`
+  - **Core Tagline:** `Your Water. Your Intel. No Leaks.`
+- **In-App Feature Naming Taxonomy:**
+  - **Saved Coordinates / Waypoints:** `Blackout Pins`
+  - **Offline Maps & Downloaded Packs:** `Recon Maps`
+  - **On-Device Local Storage / Privacy Mode:** `Vault Mode`
+- **Core Hook & Audience Resonance:** **"OpSec for Your Fishing Spots — The Anti-Fishbrain."**
+  - *Broad Angler Appeal + Hardcore Core:* Built for **every serious angler** (not limited to any single group), while **hardcore locals, tournament anglers, military veterans, and first responders** immediately get the ethos: *OpSec means loose lips sink ships—and sharing coordinates ruins good water.*
   - *Why it resonates:* Across `r/TexasFishing`, `r/kayakfishing`, and Texas Fishing Forum, serious anglers hate spot-burning so much they drop fake "troll pins" in suburban retention ponds just to poison Fishbrain's public heatmaps.
-  - *Value Proposition:* Replace **$120–$215+/yr** of fragmented subscriptions (Navionics $49.99/yr + WindAlert/Windy $25–$45/yr + Fish Rules $29.99/yr + Salt Strong $97/yr) with **one poach-proof app**: live 7-day NWS fronts/barometer/tides, OSM nearby waterways & contours, offline trip packs, Gemini Vision Fish & Tackle ID, and EXIF-scrubbed leaderboard photos.
+  - *Value Proposition:* Replace **$120–$215+/yr** of fragmented subscriptions (Navionics $49.99/yr + WindAlert/Windy $25–$45/yr + Fish Rules $29.99/yr + Salt Strong $97/yr) with **one poach-proof app**: live 7-day NWS fronts/barometer/tides, OSM nearby waterways & contours, **Recon Maps**, **Blackout Pins**, **Vault Mode** local storage, Gemini Vision Fish & Tackle ID, and EXIF-scrubbed leaderboard photos.
 - **Static Pages Strategy (GitHub Pages):**
   - Just like `study-dashboard`, the `/docs` folder in `carrissii-lgtm/angler` can publish directly via **GitHub Pages** to host:
     1. Pre-launch Founders Waitlist & Demo GIFs (`docs/index.html`)
