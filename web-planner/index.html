@@ -34,6 +34,7 @@
     <!-- Map (8 cols) -->
     <div class="col-span-8 relative">
       <div id="map" class="w-full h-full"></div>
+      <button id="searchAreaBtn" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-[1000] text-xs font-bold px-4 py-2 rounded-full bg-[#D96B27] text-white shadow-lg hover:opacity-90">&#8635; Search this area</button>
       <div class="absolute bottom-4 left-4 z-[1000] bg-[#0F242B]/95 border border-[#2B4B56] rounded-xl px-3.5 py-2 text-xs flex items-center gap-3">
         <span class="text-[#9AB4BD]">Click map to drop:</span>
         <select id="pinCategory" class="bg-[#08171C] border border-[#2B4B56] rounded px-2 py-1 text-white text-xs">
@@ -118,9 +119,13 @@
 
   <script>
     const map = L.map('map').setView([30.412, -97.921], 12);
-    const esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri' }).addTo(map);
+    const streets = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri, HERE, Garmin, &copy; OpenStreetMap contributors', maxZoom: 19 }).addTo(map);
+    const esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri' });
+    const esriRoads = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri' });
+    const esriPlaces = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri' });
+    const satLabeled = L.layerGroup([esriSat, esriRoads, esriPlaces]);
     const topo = L.tileLayer('https://a.tile.opentopomap.org/{z}/{x}/{y}.png', { attribution: 'OpenTopoMap' });
-    L.control.layers({ 'Satellite': esriSat, 'Topo': topo }).addTo(map);
+    L.control.layers({ 'Streets': streets, 'Satellite + labels': satLabeled, 'Topo': topo }).addTo(map);
 
     const state = {
       targetLat: 30.412,
@@ -199,17 +204,20 @@
         ?? -1;
       const idx = hit >= 0 ? hit : localWaters.findIndex(w => w.name.toLowerCase().includes(ql));
       if (idx >= 0) { flyToWater(idx); return; }
-      const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1`);
-      const d = await res.json();
-      if (d.results && d.results[0]) {
-        const r = d.results[0];
-        state.targetLat = r.latitude;
-        state.targetLon = r.longitude;
-        map.setView([r.latitude, r.longitude], 13);
-        document.getElementById('tripName').value = `${r.name} Morning Trip`;
-        document.getElementById('weatherBox').querySelector('div').textContent = `Target Conditions — ${r.name}`;
-        loadWeather(r.latitude, r.longitude);
+      let place = null;
+      try {
+        const n = await (await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&limit=1`)).json();
+        if (n[0]) place = { lat: +n[0].lat, lon: +n[0].lon, name: n[0].name || q.split(',')[0] };
+      } catch {}
+      if (!place) {
+        try {
+          const d = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.split(',')[0])}&count=1`)).json();
+          if (d.results && d.results[0]) place = { lat: d.results[0].latitude, lon: d.results[0].longitude, name: d.results[0].name };
+        } catch {}
       }
+      if (!place) { setWaterStatus(`Couldn't find "${q}". Try a city, lake or address.`); return; }
+      document.getElementById('tripName').value = `${place.name} Morning Trip`;
+      loadAround(place.lat, place.lon, place.name);
     }
     document.getElementById('searchBtn').addEventListener('click', runSearch);
     document.getElementById('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
@@ -335,24 +343,40 @@
     }
 
     // Overpass: cached for 7 days per ~1 km area + radius; retries busy servers, then tries mirrors.
-    const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+    // Overpass: cached 7 days per ~1 km area + radius. All servers are asked at once and the first good
+    // answer wins; each has a time limit so a hung server can't stall the app.
+    const OVERPASS = [
+      'https://overpass-api.de/api/interpreter',
+      'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter',
+      'https://overpass.private.coffee/api/interpreter'
+    ];
     async function fetchOverpass(query, cacheKey) {
       try {
         const c = JSON.parse(localStorage.getItem(cacheKey) || 'null');
         if (c && Date.now() - c.t < 7 * 864e5) return c.d;
       } catch {}
-      for (let attempt = 0; attempt < 3; attempt++) {
-        for (const url of OVERPASS) {
-          try {
-            const res = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-            if (!res.ok) continue;
-            const d = await res.json(); // mirrors that are down answer with an HTML error page: json() throws, try the next one
-            try { localStorage.setItem(cacheKey, JSON.stringify({ t: Date.now(), d })); } catch {}
-            return d;
-          } catch {}
+      const tryOne = async (url, signal) => {
+        const res = await fetch(url, { method: 'POST', signal, body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const d = await res.json(); // a mirror that's down answers with an HTML error page: json() throws
+        if (d.remark && /runtime error|timed out/i.test(d.remark) && !(d.elements || []).length) throw new Error(d.remark);
+        return d;
+      };
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const ac = new AbortController();
+        const timer = setTimeout(() => ac.abort(), 75000);
+        try {
+          const d = await Promise.any(OVERPASS.map(u => tryOne(u, ac.signal)));
+          try { localStorage.setItem(cacheKey, JSON.stringify({ t: Date.now(), d })); } catch {}
+          return d;
+        } catch {
+          if (cacheKey.startsWith('waters')) setWaterStatus(`Water map service is busy &mdash; retrying&hellip;`);
+          await new Promise(r => setTimeout(r, 3000));
+        } finally {
+          clearTimeout(timer);
+          ac.abort(); // stop the slower servers once one has answered
         }
-        setWaterStatus(`Water map service is busy &mdash; retrying (${attempt + 2}/3)&hellip;`);
-        await new Promise(r => setTimeout(r, 4000 * (attempt + 1)));
       }
       return null;
     }
@@ -798,6 +822,7 @@
       canal:   ['Channel Catfish', 'Spotted Gar', 'Tilapia', 'Common Carp']
     };
     const fishCache = {};
+    const inSETexas = () => state.targetLat > 28.3 && state.targetLat < 31.6 && state.targetLon > -97.8 && state.targetLon < -93.4;
     let selectedWater = null;
     const waterKey = (w) => `${w.type}|${w.name}`;
 
@@ -850,7 +875,7 @@
         html += `<div class="text-[10px] text-[#9AB4BD] pb-1">No fish sightings logged here yet.</div>`;
       }
       if (!f.game || f.game.length < 2) {
-        html += `<div class="text-[10px] font-bold text-white pt-1 pb-1">Typical for ${CAT_LABEL[w.cat].toLowerCase()} in SE Texas <span class="font-normal text-[#D96B27]">(not confirmed here)</span></div>`;
+        html += `<div class="text-[10px] font-bold text-white pt-1 pb-1">Typical for ${CAT_LABEL[w.cat].toLowerCase()}${inSETexas() ? ' in SE Texas' : ' (general guide)'} <span class="font-normal text-[#D96B27]">(not confirmed here)</span></div>`;
         const base = (f.game || []).length;
         html += (TYPICAL_FISH[w.cat] || TYPICAL_FISH.lake).map((n, i) => tapChip(n, n, base + i)).join('');
       }
@@ -891,14 +916,18 @@
     // OSM doesn't have come from tackle-shops.json (verified list, re-check yearly).
     const shopsLayer = L.layerGroup();
     let tackleShops = [], shopsOpen = false, shopsStatus = 'Loading tackle shops&hellip;';
-    const SHOP_CHAINS = ['Academy Sports', 'Bass Pro Shops', "Cabela's", 'Fishing Tackle Unlimited'];
+    const SHOP_CHAINS = ['Bass Pro Shops', "Cabela's", 'Academy Sports', "Dick's Sporting Goods", 'Scheels', "Sportsman's Warehouse", 'Fishing Tackle Unlimited'];
     const shopIcon = L.divIcon({ className: '', html: '<div style="width:14px;height:14px;border-radius:4px;background:#D96B27;border:2px solid #fff;box-shadow:0 0 2px #000"></div>', iconSize: [14, 14], iconAnchor: [7, 7] });
 
+    let shopsRun = 0;
     async function loadTackleShops(lat, lon, radius) {
-      shopsStatus = 'Loading tackle shops&hellip;'; renderShops();
+      const run = ++shopsRun;
+      shopsStatus = 'Loading tackle shops&hellip;'; tackleShops = []; renderShops();
       const dLat = radius / 111320, dLon = radius / (111320 * Math.cos(lat * Math.PI / 180));
       const vb = `${(lon - dLon).toFixed(4)},${(lat + dLat).toFixed(4)},${(lon + dLon).toFixed(4)},${(lat - dLat).toFixed(4)}`;
-      const chains = await cachedJson(`shops:${lat.toFixed(2)},${lon.toFixed(2)},${radius}`, 7, async () => {
+      // OSM fishing/hunting/outdoor shops: slow service, so it runs alongside and merges in when it lands.
+      const osmP = fetchOverpass(`[out:json][timeout:25];(nwr["shop"~"^(fishing|hunting|outdoor)$"](around:${radius},${lat},${lon});nwr["shop"]["name"~"bait|tackle",i](around:${radius},${lat},${lon}););out center tags;`, `osmshops:${lat.toFixed(2)},${lon.toFixed(2)},${radius}`).catch(() => null);
+      const chains = await cachedJson(`shops3:${lat.toFixed(2)},${lon.toFixed(2)},${radius}`, 7, async () => {
         const found = [];
         for (const q of SHOP_CHAINS) {
           try {
@@ -913,17 +942,33 @@
         }
         return found;
       }) || [];
-      let local = [];
-      try { local = (await (await fetch('tackle-shops.json', { cache: 'no-store' })).json()).shops.map(x => ({ ...x, kind: 'Local' })); } catch {}
-      // Local list wins over a chain entry at the same spot.
-      const all = [...local];
-      chains.forEach(c => { if (!all.some(o => distMiles(o.lat, o.lon, c.lat, c.lon) < (o.name === c.name ? 0.35 : 0.15))) all.push(c); }); // same store mapped as point + building
-      const maxMi = radius / 1609.34;
-      tackleShops = all.map(x => ({ ...x, miles: distMiles(lat, lon, x.lat, x.lon) })).filter(x => x.miles <= maxMi).sort((a, b) => a.miles - b.miles);
-      shopsLayer.clearLayers();
-      tackleShops.forEach(x => L.marker([x.lat, x.lon], { icon: shopIcon, bubblingMouseEvents: false }).bindTooltip(`<b>${x.name}</b><br>${x.kind === 'Local' ? 'Local bait &amp; tackle' : 'Chain store'} &middot; ${x.miles.toFixed(1)} mi`).addTo(shopsLayer));
-      shopsStatus = '';
-      renderShops();
+      let verified = [];
+      try { verified = (await (await fetch('tackle-shops.json', { cache: 'no-store' })).json()).shops.map(x => ({ ...x, kind: 'Local' })); } catch {}
+      if (run !== shopsRun) return;
+      const publish = (osmShops) => {
+        // Verified list first, then OSM shops, then chains; the same store mapped twice is kept once.
+        const all = [];
+        const add = (c) => { if (!all.some(o => distMiles(o.lat, o.lon, c.lat, c.lon) < (o.name === c.name ? 0.35 : 0.1))) all.push(c); };
+        verified.forEach(add); osmShops.forEach(add); chains.forEach(add);
+        const maxMi = radius / 1609.34;
+        tackleShops = all.map(x => ({ ...x, miles: distMiles(lat, lon, x.lat, x.lon) })).filter(x => x.miles <= maxMi).sort((a, b) => a.miles - b.miles);
+        shopsLayer.clearLayers();
+        tackleShops.forEach(x => L.marker([x.lat, x.lon], { icon: shopIcon, bubblingMouseEvents: false }).bindTooltip(`<b>${x.name}</b><br>${x.kind === 'Local' ? 'Local bait &amp; tackle' : 'Chain store'} &middot; ${x.miles.toFixed(1)} mi`).addTo(shopsLayer));
+        renderShops();
+      };
+      shopsStatus = ''; publish([]);
+      const osm = await osmP;
+      if (run !== shopsRun || !osm) return;
+      publish((osm.elements || []).map(e => {
+        const t = e.tags || {}, c = e.center || { lat: e.lat, lon: e.lon };
+        if (!t.name || c.lat == null) return null;
+        // Outdoor/hunting stores only count when they look like they carry fishing gear.
+        const fishy = t.shop === 'fishing' || t.fishing === 'yes' || /bait|tackle|fish|angl|fly shop|outfitter|bass pro|cabela|sportsman|scheels|marine/i.test(t.name);
+        if (!fishy) return null;
+        return { name: t.name, lat: c.lat, lon: c.lon, kind: t.shop === 'fishing' || /bait|tackle/i.test(t.name) ? 'Local' : 'Chain',
+          address: [[t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '), t['addr:city']].filter(Boolean).join(', '),
+          phone: t.phone || t['contact:phone'] || '', hours: t.opening_hours || '', website: t.website || '', sells: t.shop === 'fishing' ? 'Fishing tackle' : '', source: 'OpenStreetMap' };
+      }).filter(Boolean));
     }
 
     function renderShops() {
@@ -978,8 +1023,42 @@
       if (meMarker) map.removeLayer(meMarker);
       if (meRing) map.removeLayer(meRing);
       meMarker = L.circleMarker([loc.lat, loc.lon], { radius: 8, color: '#fff', weight: 2, fillColor: '#D96B27', fillOpacity: 1 }).addTo(map).bindTooltip(`You are here (${loc.source})`);
-      meRing = L.circle([loc.lat, loc.lon], { radius, color: '#D96B27', weight: 1, fill: false, dashArray: '6 6' }).addTo(map);
+      meRing = null; // the search ring (loadAround) marks the search area now
     }
+    let searchCenter = null, searchRing = null;
+    function loadAround(lat, lon, label) {
+      searchCenter = { lat, lon, label };
+      state.targetLat = lat; state.targetLon = lon;
+      const radius = +document.getElementById('watersRadius').value;
+      if (searchRing) map.removeLayer(searchRing);
+      searchRing = L.circle([lat, lon], { radius, color: '#D96B27', weight: 1.5, fill: false, dashArray: '6 6', interactive: false }).addTo(map);
+      map.fitBounds(searchRing.getBounds());
+      selectedWater = null; state.targetFish = null; openCats.clear();
+      document.getElementById('weatherBox').querySelector('div').textContent = `Target Conditions — ${label}`;
+      document.getElementById('searchAreaBtn').classList.add('hidden');
+      loadWeather(lat, lon);
+      loadLocalWaters(lat, lon);
+      loadTackleShops(lat, lon, radius);
+      renderLures();
+    }
+    // Pan somewhere new and a "Search this area" button appears.
+    map.on('moveend', () => {
+      if (!searchCenter) return;
+      const c = map.getCenter();
+      const radiusMi = +document.getElementById('watersRadius').value / 1609.34;
+      const far = distMiles(c.lat, c.lng, searchCenter.lat, searchCenter.lon) > radiusMi * 0.6;
+      document.getElementById('searchAreaBtn').classList.toggle('hidden', !far);
+    });
+    document.getElementById('searchAreaBtn').addEventListener('click', async () => {
+      const c = map.getCenter();
+      let label = 'this area';
+      try {
+        const r = await (await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${c.lat}&lon=${c.lng}&format=jsonv2&zoom=10`)).json();
+        label = r.address?.city || r.address?.town || r.address?.village || r.address?.county || r.name || label;
+      } catch {}
+      loadAround(c.lat, c.lng, label);
+    });
+
     async function startLocalWaters() {
       setWaterStatus('Finding your location&hellip;');
       const loc = await getUserLocation();
@@ -987,11 +1066,7 @@
       userLoc = loc;
       state.targetLat = loc.lat; state.targetLon = loc.lon;
       placeUser(loc);
-      map.fitBounds(meRing.getBounds());
-      document.getElementById('weatherBox').querySelector('div').textContent = 'Target Conditions — Your Location';
-      loadWeather(loc.lat, loc.lon);
-      loadLocalWaters(loc.lat, loc.lon);
-      loadTackleShops(loc.lat, loc.lon, +document.getElementById('watersRadius').value);
+      loadAround(loc.lat, loc.lon, 'Your Location');
       return true;
     }
     async function locateMe() {
@@ -1009,11 +1084,8 @@
 
     document.getElementById('locateBtn').addEventListener('click', locateMe);
     document.getElementById('watersRadius').addEventListener('change', () => {
-      if (!userLoc) return;
-      placeUser(userLoc);
-      map.fitBounds(meRing.getBounds());
-      loadLocalWaters(userLoc.lat, userLoc.lon);
-      loadTackleShops(userLoc.lat, userLoc.lon, +document.getElementById('watersRadius').value);
+      if (!searchCenter) return;
+      loadAround(searchCenter.lat, searchCenter.lon, searchCenter.label);
     });
 
     renderBaits();
