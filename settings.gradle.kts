@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "AnglerIQ"
+rootProject.name = "Angler Command"
 
 include(":app")

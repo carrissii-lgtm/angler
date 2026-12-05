@@ -1,4 +1,4 @@
-# AnglerIQ status & review notes (updated 2026-11-26)
+# Angler Command status & review notes (updated 2026-11-26)
 
 Synced `main` to `v1.0.8` (`versionCode = 8`, `applicationId = "com.angleriq.app"`).
 
