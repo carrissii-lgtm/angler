@@ -188,8 +188,15 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
             )
           }
         }
+      val speciesOptions =
+        remember(waterIntel) { waterIntel?.species?.map { it.speciesName }?.distinct()?.take(4).orEmpty() }
+      var targetSpecies by
+        remember(waterIntel) {
+          mutableStateOf(speciesOptions.firstOrNull { it.contains("largemouth", ignoreCase = true) } ?: speciesOptions.firstOrNull())
+        }
+      var showAllPicks by remember { mutableStateOf(false) }
       val recommendations =
-        remember(ownedTackle, clarity, deepWater, hasSeaweed, effectiveWeather, pastCatches, waterIntel) {
+        remember(ownedTackle, clarity, deepWater, hasSeaweed, effectiveWeather, pastCatches, waterIntel, targetSpecies) {
           viewModel.recommendLures(
             tackleItems = ownedTackle,
             waterClarity = clarity,
@@ -198,6 +205,7 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
             weatherCond = effectiveWeather,
             pastCatches = pastCatches,
             waterIntel = waterIntel,
+            targetSpecies = targetSpecies,
           )
         }
 
@@ -313,15 +321,37 @@ fun TackleAndGuidesScreen(viewModel: AnglerViewModel) {
               }
 
               val hasSmartTackleAccess = billingState.canAccess(ProFeature.SMART_TACKLE_ENGINE)
+              // Phone shows the top couple; Pro can expand, free keeps the unlock prompt.
               val visibleRecs =
-                if (hasSmartTackleAccess) recommendations else recommendations.take(2)
+                if (hasSmartTackleAccess && showAllPicks) recommendations else recommendations.take(2)
+              if (speciesOptions.isNotEmpty()) {
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  speciesOptions.forEach { fish ->
+                    FilterChip(
+                      selected = targetSpecies == fish,
+                      onClick = { targetSpecies = fish },
+                      label = { Text(fish) },
+                    )
+                  }
+                }
+              }
               Text(
-                text = "Top ${recommendations.size} Bait & Lure Suggestions (How to Fish Today)",
+                text =
+                  if (targetSpecies != null) "Top Picks for $targetSpecies (How to Fish Today)"
+                  else "Top Bait & Lure Suggestions (How to Fish Today)",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
               )
               visibleRecs.forEachIndexed { idx, rec ->
                 RecommendationRow(rec = rec, rank = idx + 1)
+              }
+              if (hasSmartTackleAccess && recommendations.size > 2) {
+                TextButton(onClick = { showAllPicks = !showAllPicks }) {
+                  Text(if (showAllPicks) "Show fewer" else "Show ${recommendations.size - 2} more")
+                }
               }
               if (!hasSmartTackleAccess && recommendations.size > 2) {
                 FilledTonalButton(

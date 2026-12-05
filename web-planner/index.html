@@ -21,8 +21,10 @@
     </div>
 
     <div class="flex items-center gap-2">
-      <input id="searchInput" type="text" placeholder="Search river, lake, or city (e.g. Lake Travis, TX)" class="w-72 text-xs bg-[#08171C] border border-[#2B4B56] rounded-lg px-3 py-2 text-white placeholder:text-[#9AB4BD] focus:outline-none focus:border-[#6BC7DA]" />
+      <input id="searchInput" list="watersDatalist" autocomplete="off" type="text" placeholder="Search river, lake, or city (e.g. Lake Travis, TX)" class="w-72 text-xs bg-[#08171C] border border-[#2B4B56] rounded-lg px-3 py-2 text-white placeholder:text-[#9AB4BD] focus:outline-none focus:border-[#6BC7DA]" />
+      <datalist id="watersDatalist"></datalist>
       <button id="searchBtn" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-[#6BC7DA] text-[#032D36] hover:opacity-90">Go</button>
+      <button id="locateBtn" title="Center the map on me" class="text-xs font-bold px-3.5 py-2 rounded-lg border border-[#6BC7DA] text-[#6BC7DA] hover:bg-[#6BC7DA] hover:text-[#032D36]">&#9673; Locate Me</button>
       <button id="pushBtn" class="text-xs font-bold px-4 py-2 rounded-lg bg-[#D96B27] text-white hover:opacity-90">Push Trip to Phone</button>
     </div>
   </header>
@@ -58,12 +60,32 @@
       <!-- Planned Baits -->
       <div class="space-y-2">
         <div class="text-xs font-bold text-white">Baits &amp; Lures to Pack</div>
+        <div id="lureSuggest"></div>
         <div class="flex gap-2">
           <input id="baitInput" type="text" placeholder="e.g. 3/8 oz Chartreuse Spinnerbait" class="flex-1 text-xs bg-[#08171C] border border-[#2B4B56] rounded-lg px-3 py-1.5 text-white" />
           <button id="addBaitBtn" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#6BC7DA] text-[#032D36]">Add</button>
         </div>
         <div id="baitsList" class="flex flex-wrap gap-1.5"></div>
       </div>
+
+      <!-- Local Waters -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <div class="text-xs font-bold text-white">Local Waters (<span id="watersCount">0</span>)</div>
+          <select id="watersRadius" class="bg-[#08171C] border border-[#2B4B56] rounded px-1.5 py-0.5 text-white text-[11px]">
+            <option value="8047">5 mi</option>
+            <option value="16093">10 mi</option>
+            <option value="24140" selected>15 mi</option>
+            <option value="40234">25 mi</option>
+          </select>
+        </div>
+        <div id="watersStatus" class="text-[11px] text-[#9AB4BD]">Loading lakes, ponds, rivers and creeks around you&hellip;</div>
+        <div id="watersFilters" class="flex flex-wrap gap-1"></div>
+        <div id="watersList" class="space-y-1.5 text-xs"></div>
+      </div>
+
+      <!-- Tackle Shops (own drop-down) -->
+      <div id="shopsSection" class="text-xs"></div>
 
       <!-- Dropped Spots / Tackle Shops -->
       <div class="space-y-2">
@@ -149,6 +171,8 @@
         const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,cloud_cover,wind_speed_10m,surface_pressure&temperature_unit=fahrenheit&wind_speed_unit=mph`);
         const d = await res.json();
         const c = d.current;
+        state.wx = { temp: c.temperature_2m, clouds: c.cloud_cover, wind: c.wind_speed_10m };
+        if (window.renderLures) renderLures();
         document.getElementById('weatherText').textContent = `${Math.round(c.temperature_2m)}°F • ${c.cloud_cover}% clouds • Wind ${Math.round(c.wind_speed_10m)} mph • ${(c.surface_pressure * 0.02953).toFixed(2)} inHg`;
       } catch {
         document.getElementById('weatherText').textContent = 'Could not load live weather.';
@@ -167,9 +191,14 @@
       renderSpots();
     });
 
-    document.getElementById('searchBtn').addEventListener('click', async () => {
+    async function runSearch() {
       const q = document.getElementById('searchInput').value.trim();
       if (!q) return;
+      const ql = q.toLowerCase();
+      const hit = localWaters.findIndex(w => w.name.toLowerCase() === ql)
+        ?? -1;
+      const idx = hit >= 0 ? hit : localWaters.findIndex(w => w.name.toLowerCase().includes(ql));
+      if (idx >= 0) { flyToWater(idx); return; }
       const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1`);
       const d = await res.json();
       if (d.results && d.results[0]) {
@@ -178,9 +207,12 @@
         state.targetLon = r.longitude;
         map.setView([r.latitude, r.longitude], 13);
         document.getElementById('tripName').value = `${r.name} Morning Trip`;
+        document.getElementById('weatherBox').querySelector('div').textContent = `Target Conditions — ${r.name}`;
         loadWeather(r.latitude, r.longitude);
       }
-    });
+    }
+    document.getElementById('searchBtn').addEventListener('click', runSearch);
+    document.getElementById('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
 
     document.getElementById('addBaitBtn').addEventListener('click', () => {
       const inp = document.getElementById('baitInput');
@@ -233,9 +265,763 @@
       a.click();
     });
 
+    // ---------- Locate Me + Local Waters ----------
+    const watersLayer = L.layerGroup().addTo(map);
+    let meMarker = null, meRing = null, localWaters = [];
+    const WATER_STYLE = {
+      lake:  { color: '#9BEFFF', weight: 2, fillColor: '#6BC7DA', fillOpacity: 0.5, bubblingMouseEvents: false },
+      river: { color: '#3FA9F5', weight: 3, opacity: 0.9, bubblingMouseEvents: false },
+      creek: { color: '#8FD3E8', weight: 2, opacity: 0.8, dashArray: '4 4', bubblingMouseEvents: false }
+    };
+    const setWaterStatus = (t) => { document.getElementById('watersStatus').innerHTML = t; };
+
+    function getUserLocation() {
+      return new Promise((resolve) => {
+        const ipFallback = async () => {
+          // Network-based fallback when GPS is blocked (e.g. desktop app pane). Two providers, first that answers wins.
+          const providers = [
+            ['https://get.geojs.io/v1/ip/geo.json', d => d.latitude && { lat: +d.latitude, lon: +d.longitude, city: d.city }],
+            ['https://ipwho.is/', d => d.success !== false && d.latitude && { lat: +d.latitude, lon: +d.longitude, city: d.city }]
+          ];
+          for (const [url, parse] of providers) {
+            try {
+              const r = await fetch(url);
+              if (!r.ok) continue;
+              const hit = parse(await r.json());
+              if (hit) return resolve({ lat: hit.lat, lon: hit.lon, source: `network, ~${hit.city || 'approx.'}` });
+            } catch {}
+          }
+          resolve(null);
+        };
+        if (!navigator.geolocation) return ipFallback();
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude, source: 'GPS/Wi-Fi' }),
+          () => ipFallback(),
+          { enableHighAccuracy: true, timeout: 8000, maximumAge: 300000 }
+        );
+      });
+    }
+
+    function classifyWater(tags) {
+      if (tags.waterway === 'river' || tags.water === 'river') return 'river';
+      if (tags.waterway === 'stream' || tags.waterway === 'canal' || tags.waterway === 'creek') return 'creek';
+      return 'lake';
+    }
+    const WATER_LABEL = { lake: 'Lake / Pond', river: 'River', creek: 'Creek / Stream' };
+    // Filter categories ("by type"). Private = waters the map data marks as no public access.
+    const CATS = [
+      ['all', 'All'], ['lake', 'Lakes & Ponds'], ['bayou', 'Bayous'], ['river', 'Rivers'],
+      ['creek', 'Creeks & Streams'], ['canal', 'Canals & Ditches'], ['basin', 'Detention Basins'], ['private', 'Private']
+    ];
+    const CAT_LABEL = Object.fromEntries(CATS);
+    const CAT_DOT = { lake: '#6BC7DA', basin: '#8FA3AA', private: '#B48CFF' };
+    let waterFilter = 'all';
+    function catOf(tags) {
+      const n = (tags.name || '').toLowerCase();
+      if (['private', 'no', 'customers', 'members'].includes(tags.access)) return 'private';
+      if (tags.water === 'basin' || tags.water === 'wastewater' || /detention|retention/.test(n)) return 'basin';
+      if (/bayou/.test(n)) return 'bayou';
+      if (tags.waterway === 'canal' || /ditch|channel|diversion|canal/.test(n)) return 'canal';
+      if (tags.waterway === 'river' || tags.water === 'river') return 'river';
+      if (tags.waterway === 'stream') return 'creek';
+      return 'lake';
+    }
+
+    function distMiles(aLat, aLon, bLat, bLon) {
+      const R = 3958.8, toR = Math.PI / 180;
+      const dLat = (bLat - aLat) * toR, dLon = (bLon - aLon) * toR;
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * toR) * Math.cos(bLat * toR) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(h));
+    }
+
+    // Overpass: cached for 7 days per ~1 km area + radius; retries busy servers, then tries mirrors.
+    const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+    async function fetchOverpass(query, cacheKey) {
+      try {
+        const c = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+        if (c && Date.now() - c.t < 7 * 864e5) return c.d;
+      } catch {}
+      for (let attempt = 0; attempt < 3; attempt++) {
+        for (const url of OVERPASS) {
+          try {
+            const res = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+            if (!res.ok) continue;
+            const d = await res.json(); // mirrors that are down answer with an HTML error page: json() throws, try the next one
+            try { localStorage.setItem(cacheKey, JSON.stringify({ t: Date.now(), d })); } catch {}
+            return d;
+          } catch {}
+        }
+        setWaterStatus(`Water map service is busy &mdash; retrying (${attempt + 2}/3)&hellip;`);
+        await new Promise(r => setTimeout(r, 4000 * (attempt + 1)));
+      }
+      return null;
+    }
+
+    let waterRun = 0;
+    // Lakes/ponds are often too small to see as outlines at area zoom, so each one also gets a bright dot.
+    function lakeDot(w) {
+      if (w.type !== 'lake') return null;
+      return L.circleMarker(w.center || w.nearest, { radius: 6, color: '#032D36', weight: 2, fillColor: CAT_DOT[w.cat] || '#6BC7DA', fillOpacity: 1, bubblingMouseEvents: false });
+    }
+    function bindWaterTip(w) {
+      w.layer.off('click').on('click', () => { const i = localWaters.indexOf(w); if (i >= 0) flyToWater(i); });
+      w.layer.bindTooltip(`<b>${w.name}</b><br>${CAT_LABEL[w.cat]} &middot; ${w.miles.toFixed(1)} mi`, { sticky: true });
+    }
+
+    async function loadLocalWaters(lat, lon) {
+      const run = ++waterRun;
+      const radius = +document.getElementById('watersRadius').value;
+      const miles = Math.round(radius / 1609.34);
+      watersLayer.clearLayers();
+      localWaters = []; renderWaters();
+      const t0 = Date.now();
+      setWaterStatus('Scanning for local waters&hellip;');
+      const tick = setInterval(() => setWaterStatus(`Scanning for local waters&hellip; ${Math.round((Date.now() - t0) / 1000)}s`), 1000);
+      const sel = `(
+        way["natural"="water"]["name"](around:${radius},${lat},${lon});
+        relation["natural"="water"]["name"](around:${radius},${lat},${lon});
+        way["waterway"~"^(river|stream|canal)$"]["name"](around:${radius},${lat},${lon});
+        relation["waterway"="river"]["name"](around:${radius},${lat},${lon});
+      );`;
+      const key = `waters2:${lat.toFixed(2)},${lon.toFixed(2)},${radius}`;
+
+      // Stage 1: names + center points only (small download, no result cap) so the list appears first.
+      const list = await fetchOverpass(`[out:json][timeout:60];${sel}out tags center qt;`, key + ':list');
+      clearInterval(tick);
+      if (run !== waterRun) return;
+      if (!list) { setWaterStatus('Water map service is busy right now. Wait a minute and refresh the page, or change the radius to retry.'); return; }
+
+      const groups = new Map();
+      for (const el of list.elements || []) {
+        const tags = el.tags || {};
+        const c = el.center || (el.lat != null ? { lat: el.lat, lon: el.lon } : null);
+        if (!c || !tags.name) continue;
+        const type = classifyWater(tags);
+        const k = `${type}|${tags.name}`;
+        const d = distMiles(lat, lon, c.lat, c.lon);
+        const g = groups.get(k);
+        const cat = catOf(tags);
+        if (g && cat === 'private') g.cat = 'private';
+        if (!g) groups.set(k, { name: tags.name, type, cat, center: [c.lat, c.lon], nearest: [c.lat, c.lon], miles: d, layer: null });
+        else if (d < g.miles) { g.nearest = [c.lat, c.lon]; g.miles = d; }
+      }
+      localWaters = [...groups.values()].sort((a, b) => a.miles - b.miles);
+      localWaters.forEach(w => {
+        w.layer = L.featureGroup([lakeDot(w) || L.circleMarker(w.nearest, { radius: 4, color: WATER_STYLE[w.type].color, weight: 1, fillOpacity: 0.8, bubblingMouseEvents: false })]).addTo(watersLayer);
+        bindWaterTip(w);
+      });
+      renderWaters();
+      if (!localWaters.length) { setWaterStatus('No named waters found in this radius. Try a bigger radius.'); return; }
+      setWaterStatus(`Found ${localWaters.length} named waters within ${miles} mi. Checking fish records&hellip;`);
+      let inatPts = null, gbifPts = null;
+      const fishReady = Promise.all([loadInatSightings(lat, lon, radius), loadGbifRecords(lat, lon, radius)]).then(([a, b]) => {
+        if (run !== waterRun) return;
+        inatPts = a; gbifPts = b;
+        tagFishRecords(inatPts, gbifPts);
+        renderWaters();
+      });
+
+      // Stage 2: outlines, clipped to the search box so big river systems don't balloon the download.
+      const dLat = radius / 111320, dLon = radius / (111320 * Math.cos(lat * Math.PI / 180));
+      const bb = `${(lat - dLat).toFixed(4)},${(lon - dLon).toFixed(4)},${(lat + dLat).toFixed(4)},${(lon + dLon).toFixed(4)}`;
+      const geo = await fetchOverpass(`[out:json][timeout:90];${sel}out geom(${bb}) qt;`, key + ':geom');
+      if (run !== waterRun) return;
+      await fishReady;
+      if (run !== waterRun) return;
+      const statusLine = () => {
+        if (!inatPts && !gbifPts) return `Found ${localWaters.length} named waters within ${miles} mi. <span class="text-[#D96B27]">(Fish records unavailable right now, so nothing is hidden.)</span>`;
+        const listed = localWaters.filter(w => w.hasFish !== false || w.isLarge).length;
+        return `${listed} waters within ${miles} mi with fish on record (plus large lakes, rivers and bayous). Open a type below, then click a water to fly there or pin it.`;
+      };
+      const done = statusLine();
+      if (!geo) { renderWaters(); setWaterStatus(done + ' <span class="text-[#D96B27]">(Outlines unavailable right now &mdash; list and pins still work.)</span>'); return; }
+
+      const shapes = new Map();
+      for (const el of geo.elements || []) {
+        const tags = el.tags || {};
+        if (!tags.name) continue;
+        const type = classifyWater(tags);
+        const k = `${type}|${tags.name}`;
+        if (!shapes.has(k)) shapes.set(k, { lines: [], polys: [] });
+        const sh = shapes.get(k);
+        const parts = [];
+        if (el.geometry) parts.push(el.geometry.filter(Boolean).map(p => [p.lat, p.lon]));
+        if (el.members) el.members.forEach(m => m.geometry && parts.push(m.geometry.filter(Boolean).map(p => [p.lat, p.lon])));
+        parts.filter(pt => pt.length > 1).forEach(line => (type === 'lake' ? sh.polys : sh.lines).push(line));
+      }
+      localWaters.forEach(w => {
+        const sh = shapes.get(`${w.type}|${w.name}`);
+        if (!sh || !(sh.lines.length + sh.polys.length)) return;
+        w.geomPts = [...sh.lines, ...sh.polys].flat();
+        if (w.type === 'lake') w.areaAcres = sh.polys.reduce((a, ring) => a + polygonAcres(ring), 0);
+        for (const pt of [...sh.lines, ...sh.polys].flat()) {
+          const d = distMiles(lat, lon, pt[0], pt[1]);
+          if (d < w.miles) { w.miles = d; w.nearest = pt; }
+        }
+        watersLayer.removeLayer(w.layer);
+        w.layer = L.featureGroup([
+          ...sh.polys.map(p => L.polygon(p, WATER_STYLE[w.type])),
+          ...sh.lines.map(l => L.polyline(l, WATER_STYLE[w.type])),
+          ...(w.type === 'lake' ? [lakeDot(w)] : [])
+        ]).addTo(watersLayer);
+        bindWaterTip(w);
+      });
+      localWaters.sort((a, b) => a.miles - b.miles);
+      tagFishRecords(inatPts, gbifPts); // re-check against full outlines + lake sizes
+      renderWaters();
+      setWaterStatus(statusLine());
+    }
+
+    // Local Waters as drop-down sections, one per water type. Open sections also filter the map.
+    const openCats = new Set();
+    window.toggleCat = (k) => { openCats.has(k) ? openCats.delete(k) : openCats.add(k); renderWaters(); };
+    function renderWaters() {
+      const visible = (w) => showFishless || w.hasFish !== false || w.isLarge;
+      const shown = localWaters.filter(visible);
+      const hiddenCount = localWaters.length - shown.length;
+      document.getElementById('watersCount').textContent = shown.length;
+      document.getElementById('watersDatalist').innerHTML = localWaters.map(w => `<option value="${w.name.replace(/"/g, '&quot;')}"></option>`).join('');
+      const icon = { lake: '&#9673;', river: '&#8776;', creek: '&#8764;' };
+      const counts = {};
+      shown.forEach(w => counts[w.cat] = (counts[w.cat] || 0) + 1);
+      // Small waters with no fish records are always hidden (no toggle).
+      document.getElementById('watersFilters').innerHTML = '';
+      localWaters.forEach(w => {
+        if (!w.layer) return;
+        const show = visible(w) && (openCats.size === 0 || openCats.has(w.cat));
+        if (show && !watersLayer.hasLayer(w.layer)) watersLayer.addLayer(w.layer);
+        if (!show && watersLayer.hasLayer(w.layer)) watersLayer.removeLayer(w.layer);
+      });
+      const row = (w, i) => `
+        <div class="rounded-lg bg-[#08171C] border border-[#2B4B56] px-2.5 py-1.5 flex items-center justify-between gap-2 hover:border-[#6BC7DA] cursor-pointer" onclick="flyToWater(${i})">
+          <div class="min-w-0">
+            <div class="font-semibold text-white truncate"><span class="text-[#6BC7DA]">${icon[w.type]}</span> ${w.name}</div>
+            <div class="text-[10px] text-[#9AB4BD]">${w.miles.toFixed(1)} mi${w.areaAcres >= 0.05 ? ` &middot; ${w.areaAcres < 10 ? w.areaAcres.toFixed(1) : Math.round(w.areaAcres)} ac` : ''}${recordBadge(w)}</div>
+          </div>
+          <button onclick="event.stopPropagation(); pinWater(${i})" class="shrink-0 text-[10px] font-semibold px-2 py-1 rounded bg-[#6BC7DA] text-[#032D36]">Pin</button>
+        </div>${selectedWater === waterKey(w) ? `<div class="rounded-lg bg-[#0B1E24] border border-[#6BC7DA]/40 -mt-1 mb-1 px-2 pb-1.5">${fishBlock(w)}</div>` : ''}`;
+      document.getElementById('watersList').innerHTML = CATS.filter(([k]) => k !== 'all' && counts[k]).map(([k, label]) => {
+        const open = openCats.has(k);
+        const nearest = shown.find(w => w.cat === k);
+        const items = open ? localWaters.map((w, i) => (w.cat === k && visible(w)) ? row(w, i) : '').join('') : '';
+        return `
+        <div class="rounded-lg border ${open ? 'border-[#6BC7DA]/60' : 'border-[#2B4B56]'} bg-[#0B1E24]">
+          <button onclick="toggleCat('${k}')" class="w-full flex items-center justify-between px-2.5 py-2 text-left hover:bg-[#08171C] rounded-lg">
+            <span class="font-semibold text-white"><span class="inline-block w-3 text-[#6BC7DA]">${open ? '&#9662;' : '&#9656;'}</span> ${label}</span>
+            <span class="text-[10px] text-[#9AB4BD]">${counts[k]}${nearest ? ` &middot; nearest ${nearest.miles.toFixed(1)} mi` : ''}</span>
+          </button>
+          ${open ? `<div class="space-y-1.5 px-1.5 pb-1.5 max-h-80 overflow-y-auto">${items}</div>` : ''}
+        </div>`;
+      }).join('');
+    }
+
+    window.setWaterFilter = (k) => { waterFilter = k; renderWaters(); };
+    let showFishless = false;
+    window.toggleFishless = () => { showFishless = !showFishless; renderWaters(); };
+    const LARGE_ACRES = 10; // lakes/reservoirs this size or bigger stay listed even with no records yet
+
+    function recordBadge(w) {
+      const bits = [];
+      if (w.fishReports) bits.push(`${w.fishReports} sighting${w.fishReports > 1 ? 's' : ''}`);
+      if (w.surveyRecords) bits.push(`${w.surveyRecords} survey record${w.surveyRecords > 1 ? 's' : ''}`);
+      if (bits.length) return ` &middot; <span class="text-[#6BC7DA]">${bits.join(', ')}</span>`;
+      if (w.hasFish === false) return w.isLarge ? ' &middot; <span class="text-[#D96B27]">large water, no records yet</span>' : ' &middot; no fish records';
+      return '';
+    }
+
+    async function cachedJson(key, maxDays, loader) {
+      try {
+        const c = JSON.parse(localStorage.getItem(key) || 'null');
+        if (c && Date.now() - c.t < maxDays * 864e5) return c.d;
+      } catch {}
+      const d = await loader();
+      if (d) { try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), d })); } catch {} }
+      return d;
+    }
+
+    // Source 1: iNaturalist - every verifiable fish sighting in the search circle.
+    function loadInatSightings(lat, lon, radius) {
+      return cachedJson(`fishobs2:${lat.toFixed(2)},${lon.toFixed(2)},${radius}`, 14, async () => {
+        const base = `https://api.inaturalist.org/v2/observations?lat=${lat}&lng=${lon}&radius=${(radius / 1000).toFixed(2)}&iconic_taxa=Actinopterygii&verifiable=true&per_page=200&fields=id,location,taxon.name,taxon.preferred_common_name`;
+        const page = async (n) => { const r = await fetch(`${base}&page=${n}`); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+        try {
+          const first = await page(1);
+          let rows = first.results || [];
+          const pages = Math.min(Math.ceil((first.total_results || 0) / 200), 25);
+          for (let n = 2; n <= pages; n += 3) {
+            const batch = await Promise.all([n, n + 1, n + 2].filter(x => x <= pages).map(page));
+            batch.forEach(b => rows = rows.concat(b.results || []));
+          }
+          return rows.filter(r => r.location).map(r => [...r.location.split(',').map(Number), (r.taxon && (r.taxon.preferred_common_name || r.taxon.name)) || '']);
+        } catch (e) { console.warn('[fish] iNaturalist unavailable', e); return null; }
+      });
+    }
+
+    // Source 2: GBIF (CC0) - Fishes of Texas, UT Austin & Texas A&M fish collections, USGS NAS, etc.
+    // iNaturalist's GBIF copy is skipped so sightings aren't double-counted.
+    const GBIF_FISH_ORDERS = [587, 708, 1153, 1167, 547, 538, 494, 1313, 1067, 496, 1103];
+    const GBIF_INAT_DATASET = '50c9509d-22c7-4a22-a47d-8c48425ef4a7';
+    function loadGbifRecords(lat, lon, radius) {
+      return cachedJson(`fishgbif:${lat.toFixed(2)},${lon.toFixed(2)},${radius}`, 30, async () => {
+        const dLat = radius / 111320, dLon = radius / (111320 * Math.cos(lat * Math.PI / 180));
+        const base = `https://api.gbif.org/v1/occurrence/search?${GBIF_FISH_ORDERS.map(k => 'taxonKey=' + k).join('&')}&hasCoordinate=true&hasGeospatialIssue=false`
+          + `&decimalLatitude=${(lat - dLat).toFixed(4)},${(lat + dLat).toFixed(4)}&decimalLongitude=${(lon - dLon).toFixed(4)},${(lon + dLon).toFixed(4)}&limit=300`;
+        const page = async (offset) => { const r = await fetch(`${base}&offset=${offset}`); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+        try {
+          const first = await page(0);
+          let rows = first.results || [];
+          const total = Math.min(first.count || 0, 6000);
+          for (let off = 300; off < total; off += 900) {
+            const batch = await Promise.all([off, off + 300, off + 600].filter(x => x < total).map(page));
+            batch.forEach(b => rows = rows.concat(b.results || []));
+          }
+          return rows.filter(r => r.datasetKey !== GBIF_INAT_DATASET && r.decimalLatitude != null)
+            .map(r => [r.decimalLatitude, r.decimalLongitude, r.vernacularName || r.species || r.genus || '', (r.datasetName || r.institutionCode || '').replace(/ - Darwin Core$/, '')]);
+        } catch (e) { console.warn('[fish] GBIF unavailable', e); return null; }
+      });
+    }
+
+    function polygonAcres(ring) {
+      if (!ring || ring.length < 3) return 0;
+      const lat0 = ring[0][0] * Math.PI / 180, R = 6371008.8;
+      let a = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const [la1, lo1] = ring[i], [la2, lo2] = ring[(i + 1) % ring.length];
+        const x1 = lo1 * Math.PI / 180 * R * Math.cos(lat0), y1 = la1 * Math.PI / 180 * R;
+        const x2 = lo2 * Math.PI / 180 * R * Math.cos(lat0), y2 = la2 * Math.PI / 180 * R;
+        a += x1 * y2 - x2 * y1;
+      }
+      return Math.abs(a) / 2 / 4046.86;
+    }
+
+    // Match records to waters: within 200 m of the outline, or 500 m of the center until outlines load.
+    function countNear(w, pts, grid, cell) {
+      const geom = w.geomPts && w.geomPts.length ? w.geomPts : [w.center || w.nearest];
+      const limitMi = (w.geomPts && w.geomPts.length ? 200 : 500) / 1609.34;
+      const step = Math.max(1, Math.floor(geom.length / 600));
+      const hits = new Set();
+      for (let g = 0; g < geom.length; g += step) {
+        const [la, lo] = geom[g];
+        const cy = Math.floor(la / cell), cx = Math.floor(lo / cell);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          for (const idx of grid.get(`${cy + dy},${cx + dx}`) || []) {
+            if (!hits.has(idx) && distMiles(la, lo, pts[idx][0], pts[idx][1]) <= limitMi) hits.add(idx);
+          }
+        }
+      }
+      return hits;
+    }
+    function makeGrid(pts, cell) {
+      const grid = new Map();
+      (pts || []).forEach((p, idx) => {
+        const k = `${Math.floor(p[0] / cell)},${Math.floor(p[1] / cell)}`;
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(idx);
+      });
+      return grid;
+    }
+    // Common names for SE Texas freshwater fish (GBIF survey/museum records often carry only the Latin name).
+    const SCI_COMMON = {
+      'Micropterus salmoides': 'Largemouth Bass', 'Micropterus nigricans': 'Largemouth Bass', 'Micropterus punctulatus': 'Spotted Bass',
+      'Micropterus treculii': 'Guadalupe Bass', 'Lepomis macrochirus': 'Bluegill', 'Lepomis cyanellus': 'Green Sunfish',
+      'Lepomis microlophus': 'Redear Sunfish', 'Lepomis megalotis': 'Longear Sunfish', 'Lepomis peltastes': 'Northern Longear Sunfish',
+      'Lepomis marginatus': 'Dollar Sunfish', 'Lepomis gulosus': 'Warmouth', 'Lepomis humilis': 'Orangespotted Sunfish',
+      'Lepomis miniatus': 'Redspotted Sunfish', 'Lepomis symmetricus': 'Bantam Sunfish', 'Pomoxis annularis': 'White Crappie',
+      'Pomoxis nigromaculatus': 'Black Crappie', 'Ictalurus punctatus': 'Channel Catfish', 'Ictalurus furcatus': 'Blue Catfish',
+      'Pylodictis olivaris': 'Flathead Catfish', 'Ameiurus natalis': 'Yellow Bullhead', 'Ameiurus melas': 'Black Bullhead',
+      'Noturus gyrinus': 'Tadpole Madtom', 'Lepisosteus oculatus': 'Spotted Gar', 'Lepisosteus osseus': 'Longnose Gar',
+      'Atractosteus spatula': 'Alligator Gar', 'Amia calva': 'Bowfin', 'Aplodinotus grunniens': 'Freshwater Drum',
+      'Morone chrysops': 'White Bass', 'Morone saxatilis': 'Striped Bass', 'Cyprinus carpio': 'Common Carp',
+      'Carassius auratus': 'Goldfish', 'Ctenopharyngodon idella': 'Grass Carp', 'Ictiobus bubalus': 'Smallmouth Buffalo',
+      'Ictiobus niger': 'Black Buffalo', 'Carpiodes carpio': 'River Carpsucker', 'Dorosoma cepedianum': 'Gizzard Shad',
+      'Dorosoma petenense': 'Threadfin Shad', 'Gambusia affinis': 'Western Mosquitofish', 'Poecilia latipinna': 'Sailfin Molly',
+      'Fundulus chrysotus': 'Golden Topminnow', 'Fundulus notatus': 'Blackstripe Topminnow', 'Fundulus olivaceus': 'Blackspotted Topminnow',
+      'Fundulus grandis': 'Gulf Killifish', 'Menidia beryllina': 'Inland Silverside', 'Labidesthes sicculus': 'Brook Silverside',
+      'Cyprinella lutrensis': 'Red Shiner', 'Cyprinella venusta': 'Blacktail Shiner', 'Pimephales vigilax': 'Bullhead Minnow',
+      'Pimephales promelas': 'Fathead Minnow', 'Notemigonus crysoleucas': 'Golden Shiner', 'Notropis texanus': 'Weed Shiner',
+      'Elassoma zonatum': 'Banded Pygmy Sunfish', 'Oreochromis aureus': 'Blue Tilapia', 'Herichthys cyanoguttatus': 'Rio Grande Cichlid',
+      'Pterygoplichthys anisitsi': 'Armored Catfish (Plecostomus)', 'Pterygoplichthys disjunctivus': 'Armored Catfish (Plecostomus)',
+      'Mugil cephalus': 'Striped Mullet', 'Pterygoplichthys': 'Armored Catfish (Plecostomus)', 'Cyprinodon variegatus': 'Sheepshead Minnow', 'Lepomis': 'Sunfish (unidentified)', 'Micropterus': 'Black Bass (unidentified)', 'Ictalurus': 'Catfish (unidentified)', 'Etheostoma gracile': 'Slough Darter', 'Etheostoma chlorosoma': 'Bluntnose Darter',
+      'Percina sciera': 'Dusky Darter', 'Aphredoderus sayanus': 'Pirate Perch', 'Esox americanus': 'Grass Pickerel',
+      'Erimyzon sucetta': 'Lake Chubsucker', 'Minytrema melanops': 'Spotted Sucker', 'Oncorhynchus mykiss': 'Rainbow Trout'
+    };
+    const fishCommon = (n) => SCI_COMMON[n] ? SCI_COMMON[n] : n;
+
+    function tagFishRecords(inatPts, gbifPts) {
+      if (!inatPts && !gbifPts) return;
+      const cell = 0.005;
+      const gi = makeGrid(inatPts, cell), gg = makeGrid(gbifPts, cell);
+      for (const w of localWaters) {
+        w.isLarge = w.cat === 'river' || w.cat === 'bayou' || (w.areaAcres || 0) >= LARGE_ACRES;
+        const ih = inatPts ? countNear(w, inatPts, gi, cell) : new Set();
+        w.fishReports = ih.size;
+        const isp = new Map();
+        ih.forEach(i => { const n = inatPts[i][2]; if (n) isp.set(n, (isp.get(n) || 0) + 1); });
+        w.inatSpecies = [...isp.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }));
+        if (fishCache[`${w.type}|${w.name}`] && !fishCache[`${w.type}|${w.name}`].full) delete fishCache[`${w.type}|${w.name}`];
+        const gh = gbifPts ? countNear(w, gbifPts, gg, cell) : new Set();
+        w.surveyRecords = gh.size;
+        const sp = new Map();
+        gh.forEach(i => { const n = fishCommon(gbifPts[i][2]); if (n) sp.set(n, (sp.get(n) || 0) + 1); });
+        w.surveySpecies = [...sp.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+        w.surveySources = [...new Set([...gh].map(i => gbifPts[i][3]).filter(Boolean))];
+        w.hasFish = (w.fishReports + w.surveyRecords) > 0;
+      }
+    }
+
+
+    // ---------- Top 3 lures for the selected fish + water ----------
+    // Single source of truth: the phone app's RegionalLureCatalog.kt, served from this folder via a symlink.
+    // Add or edit a lure (and its `species = listOf(...)` tags) in the phone app and the planner picks it up on refresh.
+    let LURE_CATALOG = [];
+    let LURES_FOR = {};
+    async function loadLureCatalog() {
+      try {
+        const res = await fetch('RegionalLureCatalog.kt', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const src = await res.text();
+        const blocks = src.match(/RegionalLureEntry\(([\s\S]*?)\n\s*\),/g) || [];
+        LURE_CATALOG = blocks.map(b => {
+          const o = {};
+          for (const m of b.matchAll(/(\w+)\s*=\s*"((?:[^"\\]|\\.)*)"/g)) o[m[1]] = m[2].replace(/\\(.)/g, '$1');
+          for (const m of b.matchAll(/(\w+)\s*=\s*(true|false)\b/g)) o[m[1]] = m[2] === 'true';
+          const sp = b.match(/species\s*=\s*listOf\(([^)]*)\)/);
+          o.species = sp ? [...sp[1].matchAll(/"([^"]+)"/g)].map(m => m[1]) : [];
+          return o;
+        }).filter(l => l.id && (l.waterScope === 'FRESHWATER' || l.waterScope === 'BOTH'));
+        LURES_FOR = {};
+        LURE_CATALOG.forEach(l => l.species.forEach(g => (LURES_FOR[g] = LURES_FOR[g] || []).push(l.id)));
+        // Freshwater lures win ties over coastal crossovers.
+        Object.values(LURES_FOR).forEach(ids => ids.sort((a, b) => (a.startsWith('fw_') ? 0 : 1) - (b.startsWith('fw_') ? 0 : 1)));
+      } catch (e) {
+        console.warn('[lures] could not load phone catalog', e);
+        const el = document.getElementById('lureSuggest');
+        if (el) el.innerHTML = `<div class="text-[10px] text-[#D96B27]">Couldn't load the lure catalog from the phone app files.</div>`;
+        return;
+      }
+      renderLures();
+    }
+    function fishGroup(name) {
+      const n = name.toLowerCase();
+      if (/white bass|striped bass|hybrid|yellow bass/.test(n)) return 'temperate';
+      if (/bass/.test(n)) return 'bass';
+      if (/crappie/.test(n)) return 'crappie';
+      if (/bluegill|sunfish|warmouth|redear|longear|perch/.test(n)) return 'panfish';
+      if (/catfish|bullhead/.test(n)) return 'catfish';
+      if (/gar\b/.test(n)) return 'gar';
+      if (/carp|buffalo|tilapia|goldfish/.test(n)) return 'rough';
+      if (/drum/.test(n)) return 'drum';
+      if (/trout/.test(n)) return 'trout';
+      return 'bass';
+    }
+
+    function topLures(fish, w) {
+      const group = fishGroup(fish);
+      const wx = state.wx || {};
+      const month = new Date().getMonth();
+      const cold = wx.temp != null ? (wx.temp < 62 || ([11, 0, 1].includes(month) && wx.temp < 68)) : [11, 0, 1].includes(month);
+      const warm = wx.temp != null && wx.temp >= 75;
+      const windy = (wx.wind || 0) >= 10;
+      const lowLight = (wx.clouds || 0) >= 60;
+      const depthKey = (w.cat === 'lake' || w.cat === 'basin' || w.cat === 'private' || w.cat === 'creek') ? 'SHALLOW' : 'MID';
+      const clarityKey = 'STAINED'; // most Houston-area ponds and bayous run stained
+      const topwater = (l) => /HOLLOW_FROG/.test(l.visualKey) || /Topwater|Popper|Buzz|Frog/i.test(l.category || l.name);
+      return (LURES_FOR[group] || LURES_FOR.bass || []).map(id => LURE_CATALOG.find(l => l.id === id)).filter(Boolean).map((l, order) => {
+        let score = 60 - order; // keep the species list's own order as the tie-breaker
+        const why = [];
+        if (l.targetDepth === depthKey || l.targetDepth === 'MID') { score += 14; why.push(depthKey === 'SHALLOW' ? 'shallow-water strike zone' : 'mid-depth channel water'); }
+        if (l.clarityMatch === clarityKey || l.clarityMatch === 'ALL') { score += 10; why.push('suits stained water'); }
+        if (windy && /SPINNERBAIT|SPOON|CHATTERBAIT/.test(l.visualKey)) { score += 8; why.push(`cuts ${Math.round(wx.wind)} mph wind`); }
+        if (cold && /CRANKBAIT|TEXAS_WORM|JIG/.test(l.visualKey)) { score += 6; why.push('slow, cold-water presentation'); }
+        if (cold && topwater(l)) { score -= 12; }
+        if (warm && !windy && topwater(l)) { score += 6; why.push('warm, calm surface bite'); }
+        const colors = (!lowLight && clarityKey === 'CLEAR') ? l.bestColorsClear : l.bestColorsStained;
+        return { l, score, why, colors };
+      }).sort((a, b) => b.score - a.score).slice(0, 3);
+    }
+
+    window.renderLures = function () {
+      const el = document.getElementById('lureSuggest');
+      if (!el) return;
+      const w = localWaters.find(x => waterKey(x) === selectedWater);
+      if (!w || !state.targetFish) {
+        el.innerHTML = `<div class="text-[10px] text-[#9AB4BD]">Pick a water in Local Waters and tap a fish to get the top 3 lures for it.</div>`;
+        return;
+      }
+      const picks = topLures(state.targetFish, w);
+      el.innerHTML = `
+        <div class="text-[10px] text-[#9AB4BD] pb-1">Top 3 for <b class="text-[#D96B27]">${state.targetFish}</b> at <b class="text-white">${w.name}</b>${state.wx ? ` &middot; ${Math.round(state.wx.temp)}&deg;F, wind ${Math.round(state.wx.wind)} mph` : ''}</div>
+        ${picks.map((p, i) => `
+          <div class="rounded-lg bg-[#08171C] border border-[#2B4B56] p-2 mb-1.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="text-[11px] font-bold text-white">${i + 1}. ${p.l.name}</div>
+              <button onclick="packLure('${p.l.id}')" class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded bg-[#6BC7DA] text-[#032D36]">+ Pack</button>
+            </div>
+            <div class="text-[10px] text-[#6BC7DA]">Colors: ${p.colors}</div>
+            <div class="text-[10px] text-[#E4F0F3]">${p.l.howToFish}</div>
+            <div class="text-[10px] text-[#9AB4BD]">Rig: ${p.l.rigSpec}${p.why.length ? ` &middot; <i>${p.why.join(', ')}</i>` : ''}</div>
+          </div>`).join('')}`;
+    };
+    window.packLure = (id) => {
+      const l = LURE_CATALOG.find(x => x.id === id);
+      if (l && !state.baits.includes(l.name)) { state.baits.push(l.name); renderBaits(); }
+    };
+    window.setTargetFish = (i) => {
+      const f = fishCache[selectedWater];
+      const fishList = (f && f.game && f.game.length) ? f.game.map(x => x.name) : [];
+      const w = localWaters.find(x => waterKey(x) === selectedWater);
+      const typical = w ? (TYPICAL_FISH[w.cat] || TYPICAL_FISH.lake) : [];
+      state.targetFish = [...fishList, ...typical][i];
+      renderWaters(); renderLures();
+    };
+    function defaultTargetFish(w) {
+      const f = fishCache[waterKey(w)] || {};
+      // Prefer a fish actually reported there: largemouth if present, else the most-reported game fish.
+      const reported = (f.game || []).map(x => x.name);
+      if (reported.length) return reported.find(n => /largemouth/i.test(n)) || reported[0];
+      const typical = TYPICAL_FISH[w.cat] || TYPICAL_FISH.lake;
+      return typical.find(n => /largemouth/i.test(n)) || typical[0];
+    }
+
+    // ---------- Fish in each water ----------
+    // "Reported here" = iNaturalist observations (verifiable) near the water. "Typical" = SE Texas freshwater
+    // species for that kind of water, shown only as a labeled fallback, never as a confirmed catch.
+    const GAME_FISH = /bass|bluegill|sunfish|crappie|catfish|bullhead|gar\b|carp|trout|drum|perch|bowfin|buffalo|tilapia|warmouth|redear|pike|walleye|redfish|red drum|flounder|mullet|sheepshead|seatrout/i;
+    const NOT_GAME = /pygmy|mosquitofish|topminnow|shiner|minnow|killifish|darter|silverside|molly|guppy|madtom|shad|sailfin catfish|armored|plecostomus|suckermouth/i;
+    const TYPICAL_FISH = {
+      lake:    ['Largemouth Bass', 'Bluegill', 'Channel Catfish', 'White Crappie', 'Redear Sunfish'],
+      private: ['Largemouth Bass', 'Bluegill', 'Channel Catfish', 'Redear Sunfish'],
+      basin:   ['Bluegill', 'Green Sunfish', 'Tilapia', 'Largemouth Bass (small)'],
+      bayou:   ['Channel Catfish', 'Blue Catfish', 'Spotted Gar', 'Largemouth Bass', 'Freshwater Drum'],
+      river:   ['Blue Catfish', 'Flathead Catfish', 'Channel Catfish', 'Spotted Bass', 'Alligator Gar'],
+      creek:   ['Longear Sunfish', 'Bluegill', 'Spotted Bass', 'Channel Catfish'],
+      canal:   ['Channel Catfish', 'Spotted Gar', 'Tilapia', 'Common Carp']
+    };
+    const fishCache = {};
+    let selectedWater = null;
+    const waterKey = (w) => `${w.type}|${w.name}`;
+
+    async function loadFish(w) {
+      const key = waterKey(w);
+      if (w.inatSpecies) {
+        const isGame = (n) => GAME_FISH.test(n) && !NOT_GAME.test(n);
+        return (fishCache[key] = { full: true, game: w.inatSpecies.filter(f => isGame(f.name)), other: w.inatSpecies.filter(f => !isGame(f.name)) });
+      }
+      if (fishCache[key]) return fishCache[key];
+      const [lat, lon] = w.type === 'lake' ? (w.center || w.nearest) : w.nearest;
+      const radiusKm = w.type === 'lake' ? 0.6 : 1.5;
+      const cacheKey = `fish:${key}:${lat.toFixed(3)},${lon.toFixed(3)}`;
+      try {
+        const c = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+        if (c && Date.now() - c.t < 14 * 864e5) return (fishCache[key] = c.d);
+      } catch {}
+      fishCache[key] = { loading: true };
+      try {
+        const r = await fetch(`https://api.inaturalist.org/v1/observations/species_counts?lat=${lat}&lng=${lon}&radius=${radiusKm}&iconic_taxa=Actinopterygii&verifiable=true&per_page=30`);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const d = await r.json();
+        const species = (d.results || []).map(x => ({ name: x.taxon.preferred_common_name || x.taxon.name, count: x.count }));
+        const data = {
+          radiusKm,
+          game: species.filter(f => GAME_FISH.test(f.name) && !NOT_GAME.test(f.name)),
+          other: species.filter(f => !(GAME_FISH.test(f.name) && !NOT_GAME.test(f.name)))
+        };
+        try { localStorage.setItem(cacheKey, JSON.stringify({ t: Date.now(), d: data })); } catch {}
+        return (fishCache[key] = data);
+      } catch (e) {
+        return (fishCache[key] = { error: e.message });
+      }
+    }
+
+    function fishBlock(w) {
+      const f = fishCache[waterKey(w)];
+      const chip = (txt, strong) => `<span class="inline-block text-[10px] px-1.5 py-0.5 rounded-full mr-1 mb-1 ${strong ? 'bg-[#6BC7DA] text-[#032D36] font-semibold' : 'border border-[#2B4B56] text-[#9AB4BD]'}">${txt}</span>`;
+      const tapChip = (txt, name, i) => `<button onclick="event.stopPropagation(); setTargetFish(${i})" title="Get the top 3 lures for ${name}" class="inline-block text-[10px] px-1.5 py-0.5 rounded-full mr-1 mb-1 font-semibold ${state.targetFish === name ? 'bg-[#D96B27] text-white' : 'bg-[#6BC7DA] text-[#032D36] hover:bg-white'}">${txt}</button>`;
+      if (!f || f.loading) return `<div class="text-[10px] text-[#9AB4BD] px-1 pt-1.5">Checking which fish are reported here&hellip;</div>`;
+      let html = '';
+      if (f.error) html += `<div class="text-[10px] text-[#D96B27] pb-1">Couldn't load fish reports right now.</div>`;
+      else if (f.game.length || f.other.length) {
+        const where = f.full ? (w.type === 'lake' ? 'on or around this water' : 'along this water inside your search circle') : (w.type === 'lake' ? 'on or around this water' : `within ${f.radiusKm} km of the closest point`);
+        html += `<div class="text-[10px] text-[#9AB4BD] pb-1">Tap a fish to get the top 3 lures for it.</div>`;
+        html += `<div class="text-[10px] font-bold text-white pb-1">Reported here <span class="font-normal text-[#9AB4BD]">(iNaturalist sightings ${where})</span></div>`;
+        html += f.game.map((x, i) => tapChip(`${x.name} &middot; ${x.count}`, x.name, i)).join('');
+        if (f.other.length) html += `<div class="text-[10px] text-[#9AB4BD] pt-0.5 pb-0.5">Also seen:</div>` + f.other.map(x => chip(x.name, false)).join('');
+      } else {
+        html += `<div class="text-[10px] text-[#9AB4BD] pb-1">No fish sightings logged here yet.</div>`;
+      }
+      if (!f.game || f.game.length < 2) {
+        html += `<div class="text-[10px] font-bold text-white pt-1 pb-1">Typical for ${CAT_LABEL[w.cat].toLowerCase()} in SE Texas <span class="font-normal text-[#D96B27]">(not confirmed here)</span></div>`;
+        const base = (f.game || []).length;
+        html += (TYPICAL_FISH[w.cat] || TYPICAL_FISH.lake).map((n, i) => tapChip(n, n, base + i)).join('');
+      }
+      if (w.surveySpecies && w.surveySpecies.length) {
+        html += `<div class="text-[10px] font-bold text-white pt-1 pb-1">Survey &amp; museum records <span class="font-normal text-[#9AB4BD]">(${w.surveySources.slice(0, 3).join('; ')})</span></div>`;
+        html += w.surveySpecies.slice(0, 16).map(n => chip(n, false)).join('');
+      }
+      return `<div class="px-1 pt-1.5">${html}</div>`;
+    }
+    window.flyToWater = (i) => {
+      const w = localWaters[i];
+      selectedWater = waterKey(w);
+      openCats.add(w.cat);
+      renderWaters();
+      loadFish(w).then(() => {
+        if (selectedWater !== waterKey(w)) return;
+        state.targetFish = defaultTargetFish(w);
+        renderWaters(); renderLures();
+      });
+      map.fitBounds(w.layer.getBounds(), { maxZoom: 15, padding: [30, 30] });
+      w.layer.openTooltip(w.nearest);
+      state.targetLat = w.nearest[0]; state.targetLon = w.nearest[1];
+      document.getElementById('tripName').value = `${w.name} Morning Trip`;
+      document.getElementById('weatherBox').querySelector('div').textContent = `Target Conditions — ${w.name}`;
+      loadWeather(w.nearest[0], w.nearest[1]);
+    };
+    window.pinWater = (i) => {
+      const w = localWaters[i];
+      const spot = { category: 'Spot', name: w.name, notes: `${CAT_LABEL[w.cat]} — nearest access ~${w.miles.toFixed(1)} mi`, lat: w.nearest[0], lon: w.nearest[1] };
+      state.spots.push(spot);
+      markers.push(L.marker([spot.lat, spot.lon]).addTo(map).bindPopup(`<b>[Spot] ${spot.name}</b><br>${spot.notes}`));
+      renderSpots();
+    };
+
+
+    // ---------- Tackle Shops ----------
+    // Chains (Academy, Bass Pro/Cabela's) come live from OpenStreetMap via Nominatim; independent shops
+    // OSM doesn't have come from tackle-shops.json (verified list, re-check yearly).
+    const shopsLayer = L.layerGroup();
+    let tackleShops = [], shopsOpen = false, shopsStatus = 'Loading tackle shops&hellip;';
+    const SHOP_CHAINS = ['Academy Sports', 'Bass Pro Shops', "Cabela's", 'Fishing Tackle Unlimited'];
+    const shopIcon = L.divIcon({ className: '', html: '<div style="width:14px;height:14px;border-radius:4px;background:#D96B27;border:2px solid #fff;box-shadow:0 0 2px #000"></div>', iconSize: [14, 14], iconAnchor: [7, 7] });
+
+    async function loadTackleShops(lat, lon, radius) {
+      shopsStatus = 'Loading tackle shops&hellip;'; renderShops();
+      const dLat = radius / 111320, dLon = radius / (111320 * Math.cos(lat * Math.PI / 180));
+      const vb = `${(lon - dLon).toFixed(4)},${(lat + dLat).toFixed(4)},${(lon + dLon).toFixed(4)},${(lat - dLat).toFixed(4)}`;
+      const chains = await cachedJson(`shops:${lat.toFixed(2)},${lon.toFixed(2)},${radius}`, 7, async () => {
+        const found = [];
+        for (const q of SHOP_CHAINS) {
+          try {
+            const r = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&viewbox=${vb}&bounded=1&format=jsonv2&limit=40&extratags=1&addressdetails=1`);
+            if (r.ok) (await r.json()).filter(x => x.category === 'shop').forEach(x => found.push({
+              name: x.name || q, lat: +x.lat, lon: +x.lon, kind: 'Chain',
+              address: [[x.address?.house_number, x.address?.road].filter(Boolean).join(' '), x.address?.city || x.address?.town || x.address?.suburb].filter(Boolean).join(', '),
+              phone: x.extratags?.phone || x.extratags?.['contact:phone'] || '', hours: x.extratags?.opening_hours || '', website: x.extratags?.website || '', source: 'OpenStreetMap'
+            }));
+          } catch {}
+          await new Promise(r => setTimeout(r, 1100)); // Nominatim: max 1 request/second
+        }
+        return found;
+      }) || [];
+      let local = [];
+      try { local = (await (await fetch('tackle-shops.json', { cache: 'no-store' })).json()).shops.map(x => ({ ...x, kind: 'Local' })); } catch {}
+      // Local list wins over a chain entry at the same spot.
+      const all = [...local];
+      chains.forEach(c => { if (!all.some(o => distMiles(o.lat, o.lon, c.lat, c.lon) < (o.name === c.name ? 0.35 : 0.15))) all.push(c); }); // same store mapped as point + building
+      const maxMi = radius / 1609.34;
+      tackleShops = all.map(x => ({ ...x, miles: distMiles(lat, lon, x.lat, x.lon) })).filter(x => x.miles <= maxMi).sort((a, b) => a.miles - b.miles);
+      shopsLayer.clearLayers();
+      tackleShops.forEach(x => L.marker([x.lat, x.lon], { icon: shopIcon, bubblingMouseEvents: false }).bindTooltip(`<b>${x.name}</b><br>${x.kind === 'Local' ? 'Local bait &amp; tackle' : 'Chain store'} &middot; ${x.miles.toFixed(1)} mi`).addTo(shopsLayer));
+      shopsStatus = '';
+      renderShops();
+    }
+
+    function renderShops() {
+      const el = document.getElementById('shopsSection');
+      if (!el) return;
+      if (shopsOpen && !map.hasLayer(shopsLayer)) shopsLayer.addTo(map);
+      if (!shopsOpen && map.hasLayer(shopsLayer)) map.removeLayer(shopsLayer);
+      const n = tackleShops.length;
+      const head = `
+        <button onclick="toggleShops()" class="w-full flex items-center justify-between px-2.5 py-2 text-left hover:bg-[#08171C] rounded-lg">
+          <span class="font-bold text-white"><span class="inline-block w-3 text-[#D96B27]">${shopsOpen ? '&#9662;' : '&#9656;'}</span> Tackle Shops (${n})</span>
+          <span class="text-[10px] text-[#9AB4BD]">${shopsStatus || (n ? `nearest ${tackleShops[0].miles.toFixed(1)} mi` : 'none in range')}</span>
+        </button>`;
+      const rows = tackleShops.map((x, i) => `
+        <div class="rounded-lg bg-[#08171C] border border-[#2B4B56] px-2.5 py-1.5 hover:border-[#D96B27] cursor-pointer" onclick="flyToShop(${i})">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-semibold text-white truncate">${x.name}</div>
+              <div class="text-[10px] text-[#9AB4BD]">${x.kind === 'Local' ? '<span class="text-[#D96B27]">Local</span>' : 'Chain'} &middot; ${x.miles.toFixed(1)} mi${x.address ? ' &middot; ' + x.address : ''}</div>
+              ${x.sells ? `<div class="text-[10px] text-[#E4F0F3]">${x.sells}</div>` : ''}
+              <div class="text-[10px] text-[#9AB4BD]">${x.hours ? x.hours : 'Call for hours'}${x.phone ? ` &middot; <a href="tel:${x.phone.replace(/[^+\d]/g, '')}" onclick="event.stopPropagation()" class="text-[#6BC7DA] underline">${x.phone.replace(/^\+1 /, '')}</a>` : ''}
+                &middot; <a href="https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lon}" target="_blank" onclick="event.stopPropagation()" class="text-[#6BC7DA] underline">Directions</a></div>
+            </div>
+            <button onclick="event.stopPropagation(); pinShop(${i})" class="shrink-0 text-[10px] font-semibold px-2 py-1 rounded bg-[#D96B27] text-white">Pin</button>
+          </div>
+        </div>`).join('');
+      el.innerHTML = `
+        <div class="rounded-lg border ${shopsOpen ? 'border-[#D96B27]/60' : 'border-[#2B4B56]'} bg-[#0B1E24]">
+          ${head}
+          ${shopsOpen ? `<div class="space-y-1.5 px-1.5 pb-1.5 max-h-80 overflow-y-auto">${rows || '<div class="text-[10px] text-[#9AB4BD] px-1 pb-1">No tackle shops found in this radius. Try a bigger radius.</div>'}</div>` : ''}
+        </div>`;
+    }
+    window.toggleShops = () => { shopsOpen = !shopsOpen; renderShops(); };
+    window.flyToShop = (i) => {
+      const x = tackleShops[i];
+      if (!shopsOpen) { shopsOpen = true; renderShops(); }
+      map.setView([x.lat, x.lon], 15);
+    };
+    window.pinShop = (i) => {
+      const x = tackleShops[i];
+      const spot = { category: 'Tackle Shop', name: x.name, notes: [x.address, x.phone, x.hours].filter(Boolean).join(' • '), lat: x.lat, lon: x.lon };
+      state.spots.push(spot);
+      markers.push(L.marker([spot.lat, spot.lon]).addTo(map).bindPopup(`<b>[Tackle Shop] ${spot.name}</b><br>${spot.notes}`));
+      renderSpots();
+    };
+
+    // Startup: find the user and load their local waters right away (no button press).
+    // Locate Me only re-centers the map on the user.
+    let userLoc = null;
+    function placeUser(loc) {
+      const radius = +document.getElementById('watersRadius').value;
+      if (meMarker) map.removeLayer(meMarker);
+      if (meRing) map.removeLayer(meRing);
+      meMarker = L.circleMarker([loc.lat, loc.lon], { radius: 8, color: '#fff', weight: 2, fillColor: '#D96B27', fillOpacity: 1 }).addTo(map).bindTooltip(`You are here (${loc.source})`);
+      meRing = L.circle([loc.lat, loc.lon], { radius, color: '#D96B27', weight: 1, fill: false, dashArray: '6 6' }).addTo(map);
+    }
+    async function startLocalWaters() {
+      setWaterStatus('Finding your location&hellip;');
+      const loc = await getUserLocation();
+      if (!loc) { setWaterStatus('Location blocked or unavailable. Search a city above, or hit <b>Locate Me</b> to try again.'); return false; }
+      userLoc = loc;
+      state.targetLat = loc.lat; state.targetLon = loc.lon;
+      placeUser(loc);
+      map.fitBounds(meRing.getBounds());
+      document.getElementById('weatherBox').querySelector('div').textContent = 'Target Conditions — Your Location';
+      loadWeather(loc.lat, loc.lon);
+      loadLocalWaters(loc.lat, loc.lon);
+      loadTackleShops(loc.lat, loc.lon, +document.getElementById('watersRadius').value);
+      return true;
+    }
+    async function locateMe() {
+      const btn = document.getElementById('locateBtn');
+      if (!userLoc) {
+        // Startup couldn't find the user, so this one time Locate Me also loads the waters.
+        btn.disabled = true; btn.textContent = 'Locating…';
+        await startLocalWaters();
+        btn.disabled = false; btn.innerHTML = '&#9673; Locate Me';
+        return;
+      }
+      map.setView([userLoc.lat, userLoc.lon], 13);
+      if (meMarker) meMarker.openTooltip();
+    }
+
+    document.getElementById('locateBtn').addEventListener('click', locateMe);
+    document.getElementById('watersRadius').addEventListener('change', () => {
+      if (!userLoc) return;
+      placeUser(userLoc);
+      map.fitBounds(meRing.getBounds());
+      loadLocalWaters(userLoc.lat, userLoc.lon);
+      loadTackleShops(userLoc.lat, userLoc.lon, +document.getElementById('watersRadius').value);
+    });
+
     renderBaits();
     renderSpots();
-    loadWeather(state.targetLat, state.targetLon);
+    renderLures();
+    renderShops();
+    loadLureCatalog();
+    startLocalWaters();
   </script>
 </body>
 </html>

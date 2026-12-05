@@ -2038,6 +2038,7 @@ class AnglerViewModel(
     weatherCond: WeatherConditions,
     pastCatches: List<CatchRecord> = emptyList(),
     waterIntel: WaterBodyIntelligence? = null,
+    targetSpecies: String? = null,
   ): List<LureRecommendation> {
     val targetDepthKey = if (deepWater) "DEEP" else "SHALLOW"
     val clarityKey = waterClarity.uppercase()
@@ -2053,6 +2054,18 @@ class AnglerViewModel(
     val waterTempF = waterIntel?.waterConditions?.waterTempF
     val coldWater = waterTempF != null && waterTempF < 56.0
     val waterLabel = waterIntel?.locationName ?: weatherCond.locationLabel
+    // Target fish (from the water's species list) narrows picks to lures tagged for that fish.
+    val targetName = targetSpecies?.takeIf { it.isNotBlank() }
+    val speciesGroup = targetName?.let { com.example.data.local.RegionalLureCatalog.speciesGroup(it) }
+    val groupCatalog =
+      speciesGroup?.let { g -> com.example.data.local.RegionalLureCatalog.TOP_50_LURES.filter { g in it.species } }.orEmpty()
+    fun ownedFitsTarget(item: TackleItem): Boolean =
+      speciesGroup == null || speciesGroup == "bass" || groupCatalog.isEmpty() ||
+        groupCatalog.any { l ->
+          l.category.equals(item.category, ignoreCase = true) ||
+            item.name.contains(l.name.substringBefore(" ("), ignoreCase = true) ||
+            l.name.contains(item.name, ignoreCase = true)
+        }
     val skyLabel =
       if (overcastOrLowLight) "cloudy/low-light (${weatherCond.cloudCoverPercent}% clouds)"
       else "bright sky (${weatherCond.cloudCoverPercent}% clouds)"
@@ -2079,7 +2092,7 @@ class AnglerViewModel(
       }
 
     val scoredOwned =
-      tackleItems.map { item ->
+      tackleItems.filter { ownedFitsTarget(it) }.map { item ->
         var score = 45
         val reasons = mutableListOf<String>()
         if (item.targetDepth == targetDepthKey || item.targetDepth == "MID") {
@@ -2135,15 +2148,22 @@ class AnglerViewModel(
           waterIntel?.longitude ?: _mapFocusTarget.value.longitude,
         )
 
+    val targetLureIds =
+      if (!isCoastal && speciesGroup != null) groupCatalog.map { it.id }.toSet().takeIf { it.size >= 2 } else null
     val scoredCatalog =
       com.example.data.local.RegionalLureCatalog.TOP_50_LURES
         .filter { lure ->
           if (isCoastal) lure.waterScope == "SALTWATER" || lure.waterScope == "BOTH"
           else lure.waterScope == "FRESHWATER" || lure.waterScope == "BOTH"
         }
+        .filter { lure -> targetLureIds == null || lure.id in targetLureIds }
         .map { lure ->
           var score = 60
           val reasons = mutableListOf<String>()
+          if (targetLureIds != null && targetName != null) {
+            score += 6
+            reasons += "made for $targetName"
+          }
           if (lure.targetDepth == targetDepthKey || lure.targetDepth == "MID") {
             score += 14
             reasons += if (deepWater) "deep structure depth" else "shallow strike zone"
