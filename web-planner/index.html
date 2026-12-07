@@ -96,6 +96,23 @@
         </div>
         <div id="spotsList" class="space-y-2 text-xs"></div>
       </div>
+
+      <!-- Pre-Trip Essentials Checklist -->
+      <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
+        <div class="text-xs font-bold text-white">Before You Head Out</div>
+        <div class="flex items-center justify-between gap-2 text-xs text-[#E4F0F3]">
+          <span>Weather-appropriate gear</span>
+          <button id="btnWeatherGear" onclick="toggleEssential('weatherGear')" class="px-2.5 py-0.5 rounded text-[11px] font-semibold border border-[#2B4B56] bg-[#0F242B] text-[#9AB4BD] hover:border-[#6BC7DA]">Yes</button>
+        </div>
+        <div class="flex items-center justify-between gap-2 text-xs text-[#E4F0F3]">
+          <span>Did you pack hydration?</span>
+          <button id="btnHydration" onclick="toggleEssential('hydration')" class="px-2.5 py-0.5 rounded text-[11px] font-semibold border border-[#2B4B56] bg-[#0F242B] text-[#9AB4BD] hover:border-[#6BC7DA]">Yes</button>
+        </div>
+        <div class="flex items-center justify-between gap-2 text-xs text-[#E4F0F3]">
+          <span>Did you pack food?</span>
+          <button id="btnFood" onclick="toggleEssential('food')" class="px-2.5 py-0.5 rounded text-[11px] font-semibold border border-[#2B4B56] bg-[#0F242B] text-[#9AB4BD] hover:border-[#6BC7DA]">Yes</button>
+        </div>
+      </div>
     </aside>
   </div>
 
@@ -132,9 +149,59 @@
       targetLat: 30.412,
       targetLon: -97.921,
       baits: ['3/8 oz Chartreuse Spinnerbait', 'Texas-Rigged Green Pumpkin Craw'],
-      spots: []
+      spots: [],
+      weatherGearPacked: false,
+      hydrationPacked: false,
+      foodPacked: false
     };
     const markers = [];
+    const TRIP_STORAGE_KEY = 'ac_active_trip_v1';
+    let restoringTrip = false;
+    let pendingRestoreWater = null;
+
+    function saveTripState() {
+      if (restoringTrip) return;
+      try {
+        const payload = {
+          tripName: document.getElementById('tripName')?.value || '',
+          searchQuery: document.getElementById('placeSearch')?.value || '',
+          searchCenter: typeof searchCenter !== 'undefined' ? searchCenter : null,
+          targetLat: state.targetLat,
+          targetLon: state.targetLon,
+          selectedWater: typeof selectedWater !== 'undefined' ? selectedWater : null,
+          targetFish: state.targetFish || null,
+          baits: state.baits,
+          spots: state.spots,
+          weatherGearPacked: !!state.weatherGearPacked,
+          hydrationPacked: !!state.hydrationPacked,
+          foodPacked: !!state.foodPacked
+        };
+        localStorage.setItem(TRIP_STORAGE_KEY, JSON.stringify(payload));
+      } catch {}
+    }
+
+    function renderEssentials() {
+      const mapBtn = [
+        ['btnWeatherGear', state.weatherGearPacked],
+        ['btnHydration', state.hydrationPacked],
+        ['btnFood', state.foodPacked]
+      ];
+      mapBtn.forEach(([id, on]) => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        b.innerHTML = on ? '&#10003; Yes' : 'Yes';
+        b.className = on
+          ? 'px-2.5 py-0.5 rounded text-[11px] font-semibold border border-[#10B981]/50 bg-[#10B981]/20 text-[#6EE7B7]'
+          : 'px-2.5 py-0.5 rounded text-[11px] font-semibold border border-[#2B4B56] bg-[#0F242B] text-[#9AB4BD] hover:border-[#6BC7DA]';
+      });
+    }
+    window.toggleEssential = (which) => {
+      if (which === 'weatherGear') state.weatherGearPacked = !state.weatherGearPacked;
+      if (which === 'hydration') state.hydrationPacked = !state.hydrationPacked;
+      if (which === 'food') state.foodPacked = !state.foodPacked;
+      renderEssentials();
+      saveTripState();
+    };
 
     function renderBaits() {
       const el = document.getElementById('baitsList');
@@ -144,6 +211,7 @@
           <button onclick="removeBait(${i})" class="text-[#9AB4BD] hover:text-white">&times;</button>
         </span>
       `).join('');
+      saveTripState();
     }
     window.removeBait = (i) => { state.baits.splice(i, 1); renderBaits(); };
 
@@ -152,6 +220,7 @@
       const el = document.getElementById('spotsList');
       if (!state.spots.length) {
         el.innerHTML = '<div class="text-[#9AB4BD]">Click anywhere on the map to drop your first spot, ramp, or tackle shop.</div>';
+        saveTripState();
         return;
       }
       el.innerHTML = state.spots.map((s, i) => `
@@ -164,6 +233,7 @@
           ${s.notes ? `<div class="text-[11px] text-[#E4F0F3]">${s.notes}</div>` : ''}
         </div>
       `).join('');
+      saveTripState();
     }
     window.removeSpot = (i) => {
       state.spots.splice(i, 1);
@@ -1022,6 +1092,7 @@
       const typical = w ? (TYPICAL_FISH[w.cat] || TYPICAL_FISH.lake) : [];
       state.targetFish = [...fishList, ...typical][i];
       renderWaters(); renderLures();
+      saveTripState();
     };
     function defaultTargetFish(w) {
       const f = fishCache[waterKey(w)] || {};
@@ -1110,23 +1181,26 @@
       }
       return `<div class="px-1 pt-1.5">${html}</div>`;
     }
-    window.flyToWater = (i) => {
+    window.flyToWater = (i, keepFish = false) => {
       const w = localWaters[i];
+      if (!w) return;
       selectedWater = waterKey(w);
       openCats.add(w.cat);
       renderWaters();
       loadFish(w).then(() => {
         if (selectedWater !== waterKey(w)) return;
-        state.targetFish = defaultTargetFish(w);
+        if (!keepFish || !state.targetFish) state.targetFish = defaultTargetFish(w);
         renderWaters(); renderLures();
+        saveTripState();
       });
-      map.fitBounds(w.layer.getBounds(), { maxZoom: 15, padding: [30, 30] });
-      w.layer.openTooltip(w.nearest);
+      if (w.layer && w.layer.getBounds) map.fitBounds(w.layer.getBounds(), { maxZoom: 15, padding: [30, 30] });
+      if (w.layer && w.layer.openTooltip) w.layer.openTooltip(w.nearest);
       state.targetLat = w.nearest[0]; state.targetLon = w.nearest[1];
-      document.getElementById('tripName').value = `${w.name} Morning Trip`;
+      if (!keepFish) document.getElementById('tripName').value = `${w.name} Morning Trip`;
       document.getElementById('weatherBox').querySelector('div').textContent = `Target Conditions — ${w.name}`;
       loadWeather(w.nearest[0], w.nearest[1]);
       recenterShops(w.nearest[0], w.nearest[1]);
+      saveTripState();
     };
     window.pinWater = (i) => {
       const w = localWaters[i];
@@ -1261,20 +1335,30 @@
       meRing = null; // the search ring (loadAround) marks the search area now
     }
     let searchCenter = null, searchRing = null;
-    function loadAround(lat, lon, label) {
+    function loadAround(lat, lon, label, keepSelection = false) {
       searchCenter = { lat, lon, label };
-      state.targetLat = lat; state.targetLon = lon;
+      if (!keepSelection) state.targetLat = lat;
+      if (!keepSelection) state.targetLon = lon;
       const radius = +document.getElementById('watersRadius').value;
       if (searchRing) map.removeLayer(searchRing);
       searchRing = L.circle([lat, lon], { radius, color: '#D96B27', weight: 1.5, fill: false, dashArray: '6 6', interactive: false }).addTo(map);
       map.fitBounds(searchRing.getBounds());
-      selectedWater = null; state.targetFish = null; openCats.clear();
-      document.getElementById('weatherBox').querySelector('div').textContent = `Target Conditions — ${label}`;
+      if (!keepSelection) {
+        selectedWater = null; state.targetFish = null; openCats.clear();
+        document.getElementById('weatherBox').querySelector('div').textContent = `Target Conditions — ${label}`;
+      }
       document.getElementById('searchAreaBtn').classList.add('hidden');
-      loadWeather(lat, lon);
-      loadLocalWaters(lat, lon);
+      loadWeather(keepSelection ? state.targetLat : lat, keepSelection ? state.targetLon : lon);
+      loadLocalWaters(lat, lon).then(() => {
+        if (pendingRestoreWater) {
+          const idx = localWaters.findIndex(w => waterKey(w) === pendingRestoreWater);
+          pendingRestoreWater = null;
+          if (idx !== -1) flyToWater(idx, true);
+        }
+      });
       loadTackleShops(lat, lon, radius);
       renderLures();
+      saveTripState();
     }
     // Pan somewhere new and a "Search this area" button appears.
     map.on('moveend', () => {
@@ -1318,17 +1402,53 @@
     }
 
     document.getElementById('locateBtn').addEventListener('click', locateMe);
+    document.getElementById('tripName').addEventListener('input', saveTripState);
     document.getElementById('watersRadius').addEventListener('change', () => {
       if (!searchCenter) return;
       loadAround(searchCenter.lat, searchCenter.lon, searchCenter.label);
     });
 
-    renderBaits();
-    renderSpots();
-    renderLures();
-    renderShops();
-    loadLureCatalog();
-    startLocalWaters();
+    function restoreOrStart() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(TRIP_STORAGE_KEY) || 'null'); } catch {}
+      if (saved && saved.searchCenter && saved.searchCenter.lat != null) {
+        restoringTrip = true;
+        if (saved.tripName) document.getElementById('tripName').value = saved.tripName;
+        if (saved.searchQuery && document.getElementById('placeSearch')) document.getElementById('placeSearch').value = saved.searchQuery;
+        if (Array.isArray(saved.baits)) state.baits = saved.baits;
+        if (Array.isArray(saved.spots)) {
+          state.spots = saved.spots;
+          state.spots.forEach(s => {
+            markers.push(L.marker([s.lat, s.lon]).addTo(map).bindPopup(`<b>[${s.category}] ${s.name}</b><br>${s.notes || ''}`));
+          });
+        }
+        state.weatherGearPacked = !!saved.weatherGearPacked;
+        state.hydrationPacked = !!saved.hydrationPacked;
+        state.foodPacked = !!saved.foodPacked;
+        renderEssentials();
+        if (saved.targetLat != null) state.targetLat = saved.targetLat;
+        if (saved.targetLon != null) state.targetLon = saved.targetLon;
+        if (saved.targetFish) state.targetFish = saved.targetFish;
+        if (saved.selectedWater) pendingRestoreWater = saved.selectedWater;
+        restoringTrip = false;
+        renderBaits();
+        renderSpots();
+        renderLures();
+        renderShops();
+        loadLureCatalog();
+        loadAround(saved.searchCenter.lat, saved.searchCenter.lon, saved.searchCenter.label, true);
+        return;
+      }
+      renderEssentials();
+      renderBaits();
+      renderSpots();
+      renderLures();
+      renderShops();
+      loadLureCatalog();
+      startLocalWaters();
+    }
+
+    restoreOrStart();
   </script>
 </body>
 </html>
