@@ -293,6 +293,9 @@
       }
       if (activeVoiceRec) {
         try { activeVoiceRec.stop(); } catch {}
+        activeVoiceRec = null;
+        btn.className = 'shrink-0 px-2.5 py-1.5 rounded-lg bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA] hover:border-[#6BC7DA] flex items-center justify-center';
+        st.textContent = 'Stopped listening — tap the mic to try again.';
         return;
       }
       const rec = new SR();
@@ -313,6 +316,8 @@
         if (finalSpoken) searchMobilePlace();
       };
       rec.onerror = (ev) => {
+        activeVoiceRec = null;
+        btn.className = 'shrink-0 px-2.5 py-1.5 rounded-lg bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA] hover:border-[#6BC7DA] flex items-center justify-center';
         const msg = {
           'not-allowed': 'Microphone permission blocked — allow mic access or type your location.',
           'audio-capture': 'No microphone available (or mic is in use by another app).',
