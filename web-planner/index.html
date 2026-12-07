@@ -184,14 +184,20 @@
       const [h, m] = t.split(':').map(Number);
       return (h || 0) * 60 + (m || 0);
     }
+    function degToCompass(deg) {
+      if (deg == null || Number.isNaN(deg)) return '';
+      const dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+      return dirs[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+    }
     async function loadWeather(lat, lon) {
       try {
-        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,cloud_cover,wind_speed_10m,surface_pressure&hourly=surface_pressure&daily=sunrise,sunset&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=1`);
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,cloud_cover,wind_speed_10m,wind_direction_10m,surface_pressure&hourly=surface_pressure&daily=sunrise,sunset&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=1`);
         const d = await res.json();
         const c = d.current;
-        state.wx = { temp: c.temperature_2m, clouds: c.cloud_cover, wind: c.wind_speed_10m };
+        const windDir = degToCompass(c.wind_direction_10m);
+        state.wx = { temp: c.temperature_2m, clouds: c.cloud_cover, wind: c.wind_speed_10m, windDir };
         if (window.renderLures) renderLures();
-        document.getElementById('weatherText').textContent = `${Math.round(c.temperature_2m)}°F • ${c.cloud_cover}% clouds • Wind ${Math.round(c.wind_speed_10m)} mph • ${(c.surface_pressure * 0.02953).toFixed(2)} inHg`;
+        document.getElementById('weatherText').textContent = `${Math.round(c.temperature_2m)}°F • ${c.cloud_cover}% clouds • Wind ${Math.round(c.wind_speed_10m)} mph${windDir ? ` ${windDir}` : ''} • ${(c.surface_pressure * 0.02953).toFixed(2)} inHg`;
 
         const bwEl = document.getElementById('biteWindows');
         if (bwEl && d.daily?.sunrise?.[0] && d.daily?.sunset?.[0]) {
