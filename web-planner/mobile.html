@@ -13,7 +13,7 @@
     <!-- Phone Top Bar -->
     <div class="px-4 pt-3.5 pb-3 bg-[#0F242B] border-b border-[#2B4B56] flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
-        <button id="mBackBtn" onclick="switchTab('map')" class="hidden shrink-0 px-2 py-1 rounded-lg bg-[#08171C] border border-[#2B4B56] text-[11px] font-semibold text-[#6BC7DA] hover:border-[#6BC7DA]">&larr; Back</button>
+        <button id="mBackBtn" onclick="goBackTab()" class="hidden shrink-0 px-2 py-1 rounded-lg bg-[#08171C] border border-[#2B4B56] text-[11px] font-semibold text-[#6BC7DA] hover:border-[#6BC7DA]">&larr; Back</button>
         <div class="min-w-0">
           <div id="mHeaderSub" class="text-[10px] uppercase tracking-wider text-[#6BC7DA] font-bold">Angler Command &middot; Phone</div>
           <h1 id="mTripName" class="text-sm font-bold text-white truncate">Waiting for trip sync&hellip;</h1>
@@ -36,7 +36,10 @@
       <div id="mRouteBox" class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2"></div>
 
       <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
-        <div class="font-bold text-white">Synced Pins (<span id="mSpotCount">0</span>)</div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold text-white">Synced Pins (<span id="mSpotCount">0</span>)</span>
+          <button onclick="switchTab('log')" class="px-2.5 py-1 rounded-lg bg-[#6BC7DA] text-[#032D36] text-[11px] font-bold">+ Log Catch</button>
+        </div>
         <div id="mSpots" class="space-y-1.5"></div>
       </div>
 
@@ -134,8 +137,14 @@
     let pMap = null;
     let pMarkers = [];
     let activeTab = 'trip';
+    let lastTab = 'map';
+
+    function goBackTab() {
+      switchTab(activeTab === 'trip' ? 'map' : (lastTab && lastTab !== activeTab ? lastTab : 'map'));
+    }
 
     function switchTab(tab, fromPop = false) {
+      if (activeTab !== tab) lastTab = activeTab;
       activeTab = tab;
       ['trip', 'map', 'log', 'tackle', 'fishid'].forEach(t => {
         document.getElementById(`screen-${t}`).classList.toggle('hidden', t !== tab);
@@ -146,15 +155,15 @@
       });
       const backBtn = document.getElementById('mBackBtn');
       const sub = document.getElementById('mHeaderSub');
-      if (tab === 'trip') {
-        backBtn.classList.remove('hidden');
-        sub.textContent = 'Angler Command · Synced Trip';
-      } else {
+      if (tab === 'map') {
         backBtn.classList.add('hidden');
         sub.textContent = 'Angler Command · Main App';
+      } else {
+        backBtn.classList.remove('hidden');
+        sub.textContent = tab === 'trip' ? 'Angler Command · Synced Trip' : 'Angler Command · Main App';
       }
       if (!fromPop && history.state?.tab !== tab) {
-        try { history.pushState({ tab }, '', location.href); } catch {}
+        try { history.pushState({ tab }, '', `#${tab}`); } catch {}
       }
       if (tab === 'map') renderPhoneMap();
     }
