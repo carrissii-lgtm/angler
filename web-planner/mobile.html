@@ -128,8 +128,11 @@
       <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
         <div class="font-bold text-[#6BC7DA]">Where do you want to fish next?</div>
         <div class="flex gap-1.5">
-          <input id="planSearchInput" type="text" placeholder="City, lake, or river (e.g., Houston, TX)" class="flex-1 bg-[#041014] border border-[#2B4B56] rounded-lg px-2.5 py-1.5 text-white placeholder-[#9AB4BD]" />
-          <button id="planSearchBtn" onclick="searchMobilePlace()" class="px-3 py-1.5 rounded-lg bg-[#6BC7DA] text-[#032D36] font-bold">Go</button>
+          <input id="planSearchInput" type="text" placeholder="City, lake, or river (e.g., Houston, TX)" class="flex-1 min-w-0 bg-[#041014] border border-[#2B4B56] rounded-lg px-2.5 py-1.5 text-white placeholder-[#9AB4BD]" />
+          <button id="planMicBtn" onclick="startPlanVoice()" title="Speak location" aria-label="Speak location" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA] hover:border-[#6BC7DA] flex items-center justify-center">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+          </button>
+          <button id="planSearchBtn" onclick="searchMobilePlace()" class="shrink-0 px-3 py-1.5 rounded-lg bg-[#6BC7DA] text-[#032D36] font-bold">Go</button>
         </div>
         <div id="planStatus" class="text-[11px] text-[#9AB4BD]">Enter a city or water body to pull local waters &amp; conditions.</div>
       </div>
@@ -278,6 +281,48 @@
       switchTab('trip');
     };
     document.getElementById('planSearchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchMobilePlace(); });
+
+    let activeVoiceRec = null;
+    window.startPlanVoice = () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const st = document.getElementById('planStatus');
+      const btn = document.getElementById('planMicBtn');
+      if (!SR) {
+        st.textContent = 'Voice input is not supported in this browser — dictate or type in the box.';
+        return;
+      }
+      if (activeVoiceRec) {
+        try { activeVoiceRec.stop(); } catch {}
+        return;
+      }
+      const rec = new SR();
+      activeVoiceRec = rec;
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      btn.className = 'shrink-0 px-2.5 py-1.5 rounded-lg bg-[#D96B27] border border-[#D96B27] text-white flex items-center justify-center animate-pulse';
+      st.textContent = 'Listening… speak a city, lake, or river.';
+      rec.onresult = (ev) => {
+        const spoken = ev.results?.[0]?.[0]?.transcript?.trim();
+        if (spoken) {
+          document.getElementById('planSearchInput').value = spoken;
+          searchMobilePlace();
+        }
+      };
+      rec.onerror = (ev) => {
+        st.textContent = ev.error === 'not-allowed'
+          ? 'Microphone permission blocked — allow mic access or type your location.'
+          : 'Could not hear a location — tap the mic and try again.';
+      };
+      rec.onend = () => {
+        activeVoiceRec = null;
+        btn.className = 'shrink-0 px-2.5 py-1.5 rounded-lg bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA] hover:border-[#6BC7DA] flex items-center justify-center';
+      };
+      try { rec.start(); } catch {
+        activeVoiceRec = null;
+        btn.className = 'shrink-0 px-2.5 py-1.5 rounded-lg bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA] hover:border-[#6BC7DA] flex items-center justify-center';
+      }
+    };
 
     function renderPhoneMap() {
       const lat = currentTrip?.targetLat ?? 39.9056;
