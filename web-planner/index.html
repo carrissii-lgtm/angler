@@ -1126,6 +1126,7 @@
       document.getElementById('tripName').value = `${w.name} Morning Trip`;
       document.getElementById('weatherBox').querySelector('div').textContent = `Target Conditions — ${w.name}`;
       loadWeather(w.nearest[0], w.nearest[1]);
+      recenterShops(w.nearest[0], w.nearest[1]);
     };
     window.pinWater = (i) => {
       const w = localWaters[i];
@@ -1176,7 +1177,8 @@
         const add = (c) => { if (!all.some(o => distMiles(o.lat, o.lon, c.lat, c.lon) < (o.name === c.name ? 0.35 : 0.1))) all.push(c); };
         verified.forEach(add); osmShops.forEach(add); chains.forEach(add);
         const maxMi = radius / 1609.34;
-        tackleShops = all.map(x => ({ ...x, miles: distMiles(lat, lon, x.lat, x.lon) })).filter(x => x.miles <= maxMi).sort((a, b) => a.miles - b.miles);
+        const refLat = state.targetLat ?? lat, refLon = state.targetLon ?? lon;
+        tackleShops = all.filter(x => distMiles(lat, lon, x.lat, x.lon) <= maxMi).map(x => ({ ...x, miles: distMiles(refLat, refLon, x.lat, x.lon) })).sort((a, b) => a.miles - b.miles);
         shopsLayer.clearLayers();
         tackleShops.forEach(x => L.marker([x.lat, x.lon], { icon: shopIcon, bubblingMouseEvents: false }).bindTooltip(`<b>${x.name}</b><br>${x.kind === 'Local' ? 'Local bait &amp; tackle' : 'Chain store'} &middot; ${x.miles.toFixed(1)} mi`).addTo(shopsLayer));
         renderShops();
@@ -1194,6 +1196,14 @@
           address: [[t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '), t['addr:city']].filter(Boolean).join(', '),
           phone: t.phone || t['contact:phone'] || '', hours: t.opening_hours || '', website: t.website || '', sells: t.shop === 'fishing' ? 'Fishing tackle' : '', source: 'OpenStreetMap' };
       }).filter(Boolean));
+    }
+
+    function recenterShops(lat, lon) {
+      if (!tackleShops.length || lat == null || lon == null) return;
+      tackleShops = tackleShops.map(x => ({ ...x, miles: distMiles(lat, lon, x.lat, x.lon) })).sort((a, b) => a.miles - b.miles);
+      shopsLayer.clearLayers();
+      tackleShops.forEach(x => L.marker([x.lat, x.lon], { icon: shopIcon, bubblingMouseEvents: false }).bindTooltip(`<b>${x.name}</b><br>${x.kind === 'Local' ? 'Local bait &amp; tackle' : 'Chain store'} &middot; ${x.miles.toFixed(1)} mi`).addTo(shopsLayer));
+      renderShops();
     }
 
     function renderShops() {
