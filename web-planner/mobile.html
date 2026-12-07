@@ -298,21 +298,28 @@
       const rec = new SR();
       activeVoiceRec = rec;
       rec.lang = 'en-US';
-      rec.interimResults = false;
+      rec.interimResults = true;
       rec.maxAlternatives = 1;
+      let finalSpoken = '';
       btn.className = 'shrink-0 px-2.5 py-1.5 rounded-lg bg-[#D96B27] border border-[#D96B27] text-white flex items-center justify-center animate-pulse';
       st.textContent = 'Listening… speak a city, lake, or river.';
       rec.onresult = (ev) => {
-        const spoken = ev.results?.[0]?.[0]?.transcript?.trim();
-        if (spoken) {
-          document.getElementById('planSearchInput').value = spoken;
-          searchMobilePlace();
+        let text = '';
+        for (let i = 0; i < ev.results.length; i++) {
+          text += ev.results[i][0].transcript;
+          if (ev.results[i].isFinal) finalSpoken = text.trim();
         }
+        document.getElementById('planSearchInput').value = text.trim();
+        if (finalSpoken) searchMobilePlace();
       };
       rec.onerror = (ev) => {
-        st.textContent = ev.error === 'not-allowed'
-          ? 'Microphone permission blocked — allow mic access or type your location.'
-          : 'Could not hear a location — tap the mic and try again.';
+        const msg = {
+          'not-allowed': 'Microphone permission blocked — allow mic access or type your location.',
+          'audio-capture': 'No microphone available (or mic is in use by another app).',
+          'network': 'Speech service unreachable from this browser — type or dictate into the box.',
+          'no-speech': 'No speech detected — tap the mic and speak clearly.'
+        }[ev.error] || `Voice error (${ev.error}) — type your location in the box.`;
+        st.textContent = msg;
       };
       rec.onend = () => {
         activeVoiceRec = null;
