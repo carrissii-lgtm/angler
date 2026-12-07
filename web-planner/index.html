@@ -943,7 +943,7 @@
               <div class="mt-2 pt-2 border-t border-[#2B4B56]/70 space-y-2">
                 <img src="${photo}" alt="${p.l.name}" class="w-full h-36 rounded-lg object-cover border border-[#2B4B56] bg-[#041014]" />
                 <div class="text-[10px] text-[#E4F0F3]">${p.l.howToFish}</div>
-                <div class="text-[10px] text-[#9AB4BD]"><b>Rig:</b> ${p.l.rigSpec}</div>
+                ${rigParts.length ? `<div class="text-[10px] text-[#9AB4BD]"><b>Rig:</b> ${rigParts.join(' &middot; ')}</div>` : ''}
                 <div class="rounded-md bg-[#041014]/80 border border-[#2B4B56] p-2 space-y-1.5" onclick="event.stopPropagation()">
                   <div class="flex items-center justify-between gap-1.5">
                     <span class="text-[10px] font-semibold text-[#E4F0F3]">Add to Packing List</span>
@@ -967,7 +967,7 @@
                 </div>
               </div>` : `
               <div class="text-[10px] text-[#E4F0F3] mt-1">${p.l.howToFish}</div>
-              <div class="text-[10px] text-[#9AB4BD]">Rig: ${p.l.rigSpec}${p.why.length ? ` &middot; <i>${p.why.join(', ')}</i>` : ''}</div>`}
+              <div class="text-[10px] text-[#9AB4BD]">${rigParts.length ? `Rig: ${rigParts.join(' &middot; ')}` : ''}${p.why.length ? `${rigParts.length ? ' &middot; ' : ''}<i>${p.why.join(', ')}</i>` : ''}</div>`}
           </div>`;
         }).join('')}`;
     };
