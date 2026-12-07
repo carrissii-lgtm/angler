@@ -1141,7 +1141,7 @@
     // OSM doesn't have come from tackle-shops.json (verified list, re-check yearly).
     const shopsLayer = L.layerGroup();
     let tackleShops = [], shopsOpen = false, shopsStatus = 'Loading tackle shops&hellip;';
-    const SHOP_CHAINS = ['Bass Pro Shops', "Cabela's", 'Academy Sports', "Dick's Sporting Goods", 'Scheels', "Sportsman's Warehouse", 'Fishing Tackle Unlimited'];
+    const SHOP_CHAINS = ['Walmart', 'Target', 'Bass Pro Shops', "Cabela's", 'Academy Sports', "Dick's Sporting Goods", 'Scheels', "Sportsman's Warehouse", 'Fishing Tackle Unlimited'];
     const shopIcon = L.divIcon({ className: '', html: '<div style="width:14px;height:14px;border-radius:4px;background:#D96B27;border:2px solid #fff;box-shadow:0 0 2px #000"></div>', iconSize: [14, 14], iconAnchor: [7, 7] });
 
     let shopsRun = 0;
@@ -1151,8 +1151,8 @@
       const dLat = radius / 111320, dLon = radius / (111320 * Math.cos(lat * Math.PI / 180));
       const vb = `${(lon - dLon).toFixed(4)},${(lat + dLat).toFixed(4)},${(lon + dLon).toFixed(4)},${(lat - dLat).toFixed(4)}`;
       // OSM fishing/hunting/outdoor shops: slow service, so it runs alongside and merges in when it lands.
-      const osmP = fetchOverpass(`[out:json][timeout:25];(nwr["shop"~"^(fishing|hunting|outdoor)$"](around:${radius},${lat},${lon});nwr["shop"]["name"~"bait|tackle",i](around:${radius},${lat},${lon}););out center tags;`, `osmshops:${lat.toFixed(2)},${lon.toFixed(2)},${radius}`).catch(() => null);
-      const chains = await cachedJson(`shops3:${lat.toFixed(2)},${lon.toFixed(2)},${radius}`, 7, async () => {
+      const osmP = fetchOverpass(`[out:json][timeout:25];(nwr["shop"~"^(fishing|hunting|outdoor)$"](around:${radius},${lat},${lon});nwr["shop"]["name"~"bait|tackle|fishing",i](around:${radius},${lat},${lon}););out center tags;`, `osmshops2:${lat.toFixed(2)},${lon.toFixed(2)},${radius}`).catch(() => null);
+      const chains = await cachedJson(`shops4:${lat.toFixed(2)},${lon.toFixed(2)},${radius}`, 7, async () => {
         const found = [];
         for (const q of SHOP_CHAINS) {
           try {
