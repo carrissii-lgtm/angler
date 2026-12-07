@@ -202,6 +202,9 @@
           const ss = isoToMins(d.daily.sunset[0]);
           const dawnStart = sr - 30, dawnEnd = sr + 90;
           const duskStart = ss - 90, duskEnd = ss + 30;
+          const noonMid = Math.round((sr + ss) / 2);
+          const minorDayStart = noonMid - 45, minorDayEnd = noonMid + 45;
+          const minorNightStart = ((noonMid + 720) % 1440) - 45, minorNightEnd = ((noonMid + 720) % 1440) + 45;
 
           const curHour = localNow.getUTCHours();
           const hPress = d.hourly?.surface_pressure || [];
@@ -211,24 +214,30 @@
 
           const inDawn = nowMin >= dawnStart && nowMin <= dawnEnd;
           const inDusk = nowMin >= duskStart && nowMin <= duskEnd;
+          const inMinorDay = nowMin >= minorDayStart && nowMin <= minorDayEnd;
+          const inMinorNight = nowMin >= minorNightStart && nowMin <= minorNightEnd;
           let statusTxt = '';
           let statusCls = '';
           if (inDawn || inDusk) {
-            statusTxt = `Active Bite Window (${inDawn ? 'Dawn' : 'Dusk'})`;
+            statusTxt = `Active Major Bite (${inDawn ? 'Dawn' : 'Dusk'})`;
             statusCls = 'bg-[#10B981]/20 border-[#10B981]/50 text-[#6EE7B7]';
+          } else if (inMinorDay || inMinorNight) {
+            statusTxt = `Active Minor Bite (${inMinorDay ? 'Midday' : 'Night'})`;
+            statusCls = 'bg-[#0F242B] border-[#6BC7DA] text-[#6BC7DA]';
           } else if (nowMin < dawnStart) {
-            statusTxt = `Major Bite Window: ${fmtClock(dawnStart)}`;
+            statusTxt = `Next Major: ${fmtClock(dawnStart)}`;
             statusCls = 'bg-[#0F242B] border-[#2B4B56] text-[#6BC7DA]';
           } else if (nowMin < duskStart) {
-            statusTxt = `Major Bite Window: ${fmtClock(duskStart)}`;
+            statusTxt = `Next Major: ${fmtClock(duskStart)}`;
             statusCls = 'bg-[#0F242B] border-[#2B4B56] text-[#FDBA74]';
           } else {
-            statusTxt = `Major Bite Window: Dawn ${fmtClock(dawnStart)}`;
+            statusTxt = `Next Major: Dawn ${fmtClock(dawnStart)}`;
             statusCls = 'bg-[#0F242B] border-[#2B4B56] text-[#9AB4BD]';
           }
 
           let score = 0;
           if (inDawn || inDusk) score += 2;
+          else if (inMinorDay || inMinorNight) score += 1;
           if (pTrend === 'Falling') score += 2;
           else if (pTrend === 'Steady') score += 1;
           if (c.cloud_cover >= 40) score += 1;
@@ -241,7 +250,8 @@
               <span class="px-1.5 py-0.5 rounded border text-[10px] font-semibold ${statusCls}">${statusTxt}</span>
               <span class="text-[10px] text-[#9AB4BD]">Bite: <b class="text-white">${rating}</b> &middot; Pressure: <b class="${pTrend === 'Falling' ? 'text-[#6EE7B7]' : 'text-white'}">${pTrend}</b></span>
             </div>
-            <div class="text-[10px] text-[#9AB4BD]">Dawn <b class="text-[#E4F0F3]">${fmtClock(dawnStart)}–${fmtClock(dawnEnd)}</b> &bull; Dusk <b class="text-[#E4F0F3]">${fmtClock(duskStart)}–${fmtClock(duskEnd)}</b></div>
+            <div class="text-[10px] text-[#9AB4BD]"><b class="text-[#6BC7DA]">Major Bite Windows:</b> <b class="text-[#E4F0F3]">${fmtClock(dawnStart)}–${fmtClock(dawnEnd)}</b> &bull; <b class="text-[#E4F0F3]">${fmtClock(duskStart)}–${fmtClock(duskEnd)}</b></div>
+            <div class="text-[10px] text-[#9AB4BD]"><b class="text-[#9AB4BD]">Minor Bite Windows:</b> <b class="text-[#E4F0F3]">${fmtClock(minorDayStart)}–${fmtClock(minorDayEnd)}</b> &bull; <b class="text-[#E4F0F3]">${fmtClock(minorNightStart)}–${fmtClock(minorNightEnd)}</b></div>
           `;
         }
       } catch {
