@@ -280,10 +280,12 @@
         M_LURE_CATALOG = blocks.map(b => {
           const o = {};
           for (const m of b.matchAll(/(\w+)\s*=\s*"((?:[^"\\]|\\.)*)"/g)) o[m[1]] = m[2].replace(/\\(.)/g, '$1');
+          const ws = b.match(/waterScope\s*=\s*WaterScope\.(\w+)/);
+          if (ws) o.waterScope = ws[1];
           const sp = b.match(/species\s*=\s*listOf\(([^)]*)\)/);
           o.species = sp ? [...sp[1].matchAll(/"([^"]+)"/g)].map(m => m[1]) : [];
           return o;
-        }).filter(l => l.id && (l.waterScope === 'FRESHWATER' || l.waterScope === 'BOTH'));
+        }).filter(l => l.id && (l.waterScope === 'FRESHWATER' || l.waterScope === 'BOTH' || !l.waterScope));
         M_LURES_FOR = {};
         M_LURE_CATALOG.forEach(l => l.species.forEach(g => (M_LURES_FOR[g] = M_LURES_FOR[g] || []).push(l.id)));
         renderMobileLures();
@@ -344,7 +346,10 @@
       try {
         const res = await fetch(`https://api.inaturalist.org/v1/observations/species_counts?lat=${lat}&lng=${lon}&radius=3&taxon_id=47178&verifiable=true&per_page=12`);
         const d = await res.json();
-        const names = (d.results || []).map(r => r.taxon?.preferred_common_name).filter(Boolean).slice(0, 6);
+        const names = (d.results || [])
+          .map(r => r.taxon?.preferred_common_name)
+          .filter(n => n && !/mosquitofish|topminnow|shiner|minnow|killifish|darter|silverside|molly|guppy|sailfin catfish|suckermouth|plecostomus/i.test(n))
+          .slice(0, 6);
         if (names.length) {
           mSpeciesList = names;
           if (!mSpeciesList.includes(mTargetFish)) mTargetFish = mSpeciesList[0];
