@@ -220,6 +220,16 @@
       return null;
     }
 
+    async function fastGeocode(q) {
+      const nom = fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&limit=1`)
+        .then(r => r.json())
+        .then(n => { if (!n?.[0]) throw 0; return { lat: +n[0].lat, lon: +n[0].lon, name: n[0].name || q.split(',')[0] }; });
+      const om = fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.split(',')[0])}&count=1`)
+        .then(r => r.json())
+        .then(d => { if (!d?.results?.[0]) throw 0; return { lat: d.results[0].latitude, lon: d.results[0].longitude, name: d.results[0].name }; });
+      try { return await Promise.any([nom, om]); } catch { return null; }
+    }
+
     let planFoundWaters = [];
     async function searchMobilePlace() {
       const q = (document.getElementById('planSearchInput').value || '').trim();
@@ -228,21 +238,11 @@
       const list = document.getElementById('planWatersList');
       st.textContent = `Searching "${q}"…`;
       list.innerHTML = '';
-      let place = null;
-      try {
-        const n = await (await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&limit=1`)).json();
-        if (n[0]) place = { lat: +n[0].lat, lon: +n[0].lon, name: n[0].name || q.split(',')[0] };
-      } catch {}
-      if (!place) {
-        try {
-          const d = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.split(',')[0])}&count=1`)).json();
-          if (d.results?.[0]) place = { lat: d.results[0].latitude, lon: d.results[0].longitude, name: d.results[0].name };
-        } catch {}
-      }
+      const place = await fastGeocode(q);
       if (!place) { st.textContent = `Could not find "${q}".`; return; }
       st.textContent = `Loading waters near ${place.name}…`;
-      const ovQ = `[out:json][timeout:20];(nwr["natural"="water"](around:12000,${place.lat},${place.lon});nwr["waterway"~"^(river|stream|bayou)$"](around:12000,${place.lat},${place.lon}););out center tags 60;`;
-      const ov = await fetchMobileOverpass(ovQ, `mwaters:${place.lat.toFixed(2)},${place.lon.toFixed(2)}`);
+      const ovQ = `[out:json][timeout:10];(wr["natural"="water"]["name"](around:8000,${place.lat},${place.lon});wr["waterway"~"^(river|stream|bayou)$"]["name"](around:8000,${place.lat},${place.lon}););out center tags 35;`;
+      const ov = await fetchMobileOverpass(ovQ, `mwaters2:${place.lat.toFixed(2)},${place.lon.toFixed(2)}`);
       if (!ov) {
         st.textContent = `Water map servers are busy for ${place.name}. Tap Go to try again.`;
         return;
