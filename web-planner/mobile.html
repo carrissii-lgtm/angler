@@ -287,17 +287,19 @@
           return o;
         }).filter(l => l.id && (l.waterScope === 'FRESHWATER' || l.waterScope === 'BOTH' || !l.waterScope));
         M_LURES_FOR = {};
-        M_LURE_CATALOG.forEach(l => l.species.forEach(g => (M_LURES_FOR[g] = M_LURES_FOR[g] || []).push(l.id)));
+        M_LURE_CATALOG.forEach(l => l.species.forEach(g => (M_LURES_FOR[g.toLowerCase()] = M_LURES_FOR[g.toLowerCase()] || []).push(l.id)));
+        Object.values(M_LURES_FOR).forEach(ids => ids.sort((a, b) => (a.startsWith('fw_') ? 0 : 1) - (b.startsWith('fw_') ? 0 : 1)));
         renderMobileLures();
       } catch {}
     }
     function mobileFishGroup(n) {
       const s = (n || '').toLowerCase();
-      if (/bluegill|sunfish|redear|longear|bream/.test(s)) return 'Sunfish & Bream';
-      if (/crappie/.test(s)) return 'Crappie';
-      if (/catfish|bullhead/.test(s)) return 'Catfish';
-      if (/trout/.test(s)) return 'Trout';
-      return 'Largemouth Bass';
+      if (/bluegill|sunfish|redear|longear|bream|panfish/.test(s)) return 'sunfish';
+      if (/crappie/.test(s)) return 'crappie';
+      if (/catfish|bullhead/.test(s)) return 'catfish';
+      if (/trout/.test(s)) return 'trout';
+      if (/gar\b/.test(s)) return 'gar';
+      return 'bass';
     }
     function stripLine(rig) {
       return (rig || '').split(/[•·]/).flatMap(s => s.split(/\s+or\s+/i)).map(s => s.trim())
@@ -311,8 +313,9 @@
         <button onclick="setMobileFish('${sp.replace(/'/g, "\\'")}')" class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${mTargetFish === sp ? 'bg-[#D96B27] text-white' : 'bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA]'}">${sp}</button>
       `).join('');
       if (!M_LURE_CATALOG.length) { luresEl.innerHTML = '<div class="text-[#9AB4BD]">Loading lure catalog…</div>'; return; }
-      const ids = M_LURES_FOR[mobileFishGroup(mTargetFish)] || M_LURES_FOR['Largemouth Bass'] || [];
-      const picks = ids.map(id => M_LURE_CATALOG.find(l => l.id === id)).filter(Boolean).slice(0, 3);
+      const ids = M_LURES_FOR[mobileFishGroup(mTargetFish)] || M_LURES_FOR['bass'] || [];
+      let picks = ids.map(id => M_LURE_CATALOG.find(l => l.id === id)).filter(Boolean).slice(0, 3);
+      if (!picks.length) picks = M_LURE_CATALOG.slice(0, 3);
       const packed = currentTrip?.baits || [];
       luresEl.innerHTML = picks.map((l, i) => {
         const isPacked = packed.includes(l.name);
