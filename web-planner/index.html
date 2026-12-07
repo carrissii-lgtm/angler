@@ -214,16 +214,16 @@
           let statusTxt = '';
           let statusCls = '';
           if (inDawn || inDusk) {
-            statusTxt = `Active Peak (${inDawn ? 'Dawn' : 'Dusk'})`;
+            statusTxt = `Active Bite Window (${inDawn ? 'Dawn' : 'Dusk'})`;
             statusCls = 'bg-[#10B981]/20 border-[#10B981]/50 text-[#6EE7B7]';
           } else if (nowMin < dawnStart) {
-            statusTxt = `Next Peak: ${fmtClock(dawnStart)}`;
+            statusTxt = `Major Bite Window: ${fmtClock(dawnStart)}`;
             statusCls = 'bg-[#0F242B] border-[#2B4B56] text-[#6BC7DA]';
           } else if (nowMin < duskStart) {
-            statusTxt = `Next Peak: ${fmtClock(duskStart)}`;
+            statusTxt = `Major Bite Window: ${fmtClock(duskStart)}`;
             statusCls = 'bg-[#0F242B] border-[#2B4B56] text-[#FDBA74]';
           } else {
-            statusTxt = `Next Peak: Dawn ${fmtClock(dawnStart)}`;
+            statusTxt = `Major Bite Window: Dawn ${fmtClock(dawnStart)}`;
             statusCls = 'bg-[#0F242B] border-[#2B4B56] text-[#9AB4BD]';
           }
 
