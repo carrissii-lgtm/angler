@@ -78,6 +78,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
+                    android:scheme="anglercommand"
+                    android:host="trip" />
+                <data
                     android:scheme="angleriq"
                     android:host="trip" />
             </intent-filter>

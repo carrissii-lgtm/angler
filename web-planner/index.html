@@ -395,7 +395,7 @@
       };
       const json = JSON.stringify(payload);
       const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      return `angleriq://trip?data=${b64}`;
+      return `anglercommand://trip?data=${b64}`;
     }
 
     function buildRouteUrl(spots) {
