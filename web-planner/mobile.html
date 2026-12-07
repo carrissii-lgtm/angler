@@ -3,23 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Angler Command — Phone Companion</title>
+  <title>Angler Command — Phone App</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body class="bg-[#020A0D] text-[#E4F0F3] min-h-screen flex items-center justify-center p-4">
-  <div class="w-full max-w-[400px] bg-[#041014] border-2 border-[#2B4B56] rounded-[32px] shadow-2xl overflow-hidden flex flex-col max-h-[860px]">
+  <div class="w-full max-w-[400px] h-[840px] bg-[#041014] border-2 border-[#2B4B56] rounded-[32px] shadow-2xl overflow-hidden flex flex-col">
     <!-- Phone Top Bar -->
-    <div class="px-5 pt-4 pb-3 bg-[#0F242B] border-b border-[#2B4B56] flex items-center justify-between">
-      <div>
-        <div class="text-[10px] uppercase tracking-wider text-[#6BC7DA] font-bold">Angler Command &middot; Phone</div>
-        <h1 id="mTripName" class="text-sm font-bold text-white truncate max-w-[240px]">Waiting for trip sync&hellip;</h1>
+    <div class="px-4 pt-3.5 pb-3 bg-[#0F242B] border-b border-[#2B4B56] flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="mBackBtn" onclick="switchTab('map')" class="hidden shrink-0 px-2 py-1 rounded-lg bg-[#08171C] border border-[#2B4B56] text-[11px] font-semibold text-[#6BC7DA] hover:border-[#6BC7DA]">&larr; Back</button>
+        <div class="min-w-0">
+          <div id="mHeaderSub" class="text-[10px] uppercase tracking-wider text-[#6BC7DA] font-bold">Angler Command &middot; Phone</div>
+          <h1 id="mTripName" class="text-sm font-bold text-white truncate">Waiting for trip sync&hellip;</h1>
+        </div>
       </div>
-      <span id="mSyncBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#10B981]/20 border border-[#10B981]/50 text-[#6EE7B7]">Live Sync</span>
+      <span id="mSyncBadge" class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#10B981]/20 border border-[#10B981]/50 text-[#6EE7B7]">Live Sync</span>
     </div>
 
-    <!-- Scrollable Phone Body -->
-    <div class="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
-      <!-- Conditions & Bite Windows -->
+    <!-- Screen 1: Synced Trip View -->
+    <div id="screen-trip" class="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
       <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-1.5">
         <div class="flex items-center justify-between">
           <span class="font-bold text-[#6BC7DA]">Target Conditions</span>
@@ -29,28 +33,23 @@
         <div id="mBiteWindows" class="pt-1.5 border-t border-[#2B4B56]/70 space-y-1 text-[11px]"></div>
       </div>
 
-      <!-- Turn-by-Turn GPS (Fishing Spots vs Optional Tackle Shops) -->
       <div id="mRouteBox" class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2"></div>
 
-      <!-- Pinned Spots & Tackle Shops -->
       <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
         <div class="font-bold text-white">Synced Pins (<span id="mSpotCount">0</span>)</div>
         <div id="mSpots" class="space-y-1.5"></div>
       </div>
 
-      <!-- Packed Baits & Lures -->
       <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
         <div class="font-bold text-white">Packed Baits &amp; Lures (<span id="mBaitCount">0</span>)</div>
         <div id="mBaits" class="flex flex-wrap gap-1.5"></div>
       </div>
 
-      <!-- Before You Head Out -->
       <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-1.5">
         <div class="font-bold text-white">Before You Head Out</div>
         <div id="mEssentials" class="space-y-1 text-[11px]"></div>
       </div>
 
-      <!-- Test Deep Link Decoder -->
       <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
         <div class="text-[11px] font-bold text-[#9AB4BD]">Deep Link Receiver (anglercommand://)</div>
         <div class="flex gap-1.5">
@@ -59,9 +58,159 @@
         </div>
       </div>
     </div>
+
+    <!-- Screen 2: Main App - Structure Map -->
+    <div id="screen-map" class="hidden flex-1 flex flex-col overflow-hidden text-xs">
+      <div class="px-3 py-2 bg-[#08171C] border-b border-[#2B4B56] flex items-center gap-1.5 overflow-x-auto shrink-0">
+        <button onclick="switchTab('trip')" class="shrink-0 px-2.5 py-1 rounded-full bg-[#D96B27] text-white text-[10px] font-semibold">Active Trip</button>
+        <button onclick="switchTab('log')" class="shrink-0 px-2.5 py-1 rounded-full bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA] text-[10px] font-semibold">+ Log Catch</button>
+        <button onclick="switchTab('tackle')" class="shrink-0 px-2.5 py-1 rounded-full bg-[#0F242B] border border-[#2B4B56] text-[#E4F0F3] text-[10px]">Tackle Box</button>
+        <button onclick="switchTab('fishid')" class="shrink-0 px-2.5 py-1 rounded-full bg-[#0F242B] border border-[#2B4B56] text-[#E4F0F3] text-[10px]">Regs &amp; ID</button>
+      </div>
+      <div id="phoneMap" class="flex-1 min-h-[280px] bg-[#041014]"></div>
+      <div class="p-3 bg-[#08171C] border-t border-[#2B4B56] space-y-1.5 shrink-0">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-white">Poach-Proof Private Vault</span>
+          <span class="text-[10px] text-[#6EE7B7]">Zero public GPS leak</span>
+        </div>
+        <div id="mMapSummary" class="text-[11px] text-[#9AB4BD]">Tap any pin on the map or switch tabs below.</div>
+      </div>
+    </div>
+
+    <!-- Screen 3: Main App - Catch Log -->
+    <div id="screen-log" class="hidden flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+      <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
+        <div class="font-bold text-white">Log a Private Catch</div>
+        <input id="logSpecies" type="text" placeholder="Species (e.g., Largemouth Bass)" class="w-full bg-[#041014] border border-[#2B4B56] rounded-lg px-2.5 py-1.5 text-white placeholder-[#9AB4BD]" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="logWeight" type="text" placeholder="Weight / Length (e.g., 3.2 lb)" class="bg-[#041014] border border-[#2B4B56] rounded-lg px-2.5 py-1.5 text-white placeholder-[#9AB4BD]" />
+          <input id="logLure" type="text" placeholder="Lure used" class="bg-[#041014] border border-[#2B4B56] rounded-lg px-2.5 py-1.5 text-white placeholder-[#9AB4BD]" />
+        </div>
+        <button onclick="saveCatchLog()" class="w-full py-2 rounded-lg bg-[#6BC7DA] text-[#032D36] font-bold">Save Catch to Private Log</button>
+      </div>
+      <div class="space-y-2">
+        <div class="font-bold text-white">Recent Catches (<span id="logCount">0</span>)</div>
+        <div id="logList" class="space-y-2"></div>
+      </div>
+    </div>
+
+    <!-- Screen 4: Main App - Tackle & Guides -->
+    <div id="screen-tackle" class="hidden flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+      <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
+        <div class="font-bold text-[#6BC7DA]">Active Trip Tackle Box</div>
+        <div id="mTackleBox" class="flex flex-wrap gap-1.5"></div>
+      </div>
+      <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
+        <div class="font-bold text-white">Field Tackle Notes</div>
+        <div class="text-[11px] text-[#9AB4BD]">Lures are matched to water clarity, temperature, and live wind speed. Line weight stays separate per reel setup.</div>
+      </div>
+    </div>
+
+    <!-- Screen 5: Main App - Fish ID & Regs -->
+    <div id="screen-fishid" class="hidden flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+      <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
+        <div class="font-bold text-[#6BC7DA]">Species &amp; Regulations Quick Check</div>
+        <div class="text-[11px] text-[#E4F0F3]">Verify daily creel &amp; minimum length limits for your current water before keeping fish.</div>
+        <div class="space-y-1.5 pt-1 text-[11px]">
+          <div class="p-2 rounded bg-[#0F242B] border border-[#2B4B56]"><b class="text-white">Largemouth Bass</b><div class="text-[#9AB4BD]">PA Inland: 12&quot; min (15&quot; Big Bass waters) &middot; Check local special regs</div></div>
+          <div class="p-2 rounded bg-[#0F242B] border border-[#2B4B56]"><b class="text-white">Channel Catfish</b><div class="text-[#9AB4BD]">Year-round open season &middot; No statewide min length in PA</div></div>
+          <div class="p-2 rounded bg-[#0F242B] border border-[#2B4B56]"><b class="text-white">Black Crappie / Bluegill</b><div class="text-[#9AB4BD]">Panfish aggregate limit applies &middot; Verify Big Bass / Panfish enhancements</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Phone Bottom Navigation Bar -->
+    <div class="grid grid-cols-5 bg-[#0F242B] border-t border-[#2B4B56] shrink-0 text-[10px]">
+      <button id="nav-map" onclick="switchTab('map')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold"><span>Map</span></button>
+      <button id="nav-log" onclick="switchTab('log')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold"><span>Log</span></button>
+      <button id="nav-fishid" onclick="switchTab('fishid')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold"><span>Fish ID</span></button>
+      <button id="nav-tackle" onclick="switchTab('tackle')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold"><span>Tackle</span></button>
+      <button id="nav-trip" onclick="switchTab('trip')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#6BC7DA] font-bold"><span>Trip</span></button>
+    </div>
   </div>
 
   <script>
+    let currentTrip = null;
+    let pMap = null;
+    let pMarkers = [];
+    let activeTab = 'trip';
+
+    function switchTab(tab) {
+      activeTab = tab;
+      ['trip', 'map', 'log', 'tackle', 'fishid'].forEach(t => {
+        document.getElementById(`screen-${t}`).classList.toggle('hidden', t !== tab);
+        const nb = document.getElementById(`nav-${t}`);
+        if (nb) nb.className = t === tab
+          ? 'py-2.5 flex flex-col items-center gap-0.5 text-[#6BC7DA] font-bold border-t-2 border-[#6BC7DA]'
+          : 'py-2.5 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold';
+      });
+      const backBtn = document.getElementById('mBackBtn');
+      const sub = document.getElementById('mHeaderSub');
+      if (tab === 'trip') {
+        backBtn.classList.remove('hidden');
+        sub.textContent = 'Angler Command · Synced Trip';
+      } else {
+        backBtn.classList.add('hidden');
+        sub.textContent = 'Angler Command · Main App';
+      }
+      if (tab === 'map') renderPhoneMap();
+    }
+
+    function renderPhoneMap() {
+      const lat = currentTrip?.targetLat ?? 39.9056;
+      const lon = currentTrip?.targetLon ?? -75.1784;
+      if (!pMap) {
+        pMap = L.map('phoneMap').setView([lat, lon], 12);
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(pMap);
+      }
+      setTimeout(() => { pMap.invalidateSize(); }, 50);
+      pMarkers.forEach(m => pMap.removeLayer(m));
+      pMarkers = [];
+      const spots = currentTrip?.spots || [];
+      if (spots.length) {
+        const bounds = [];
+        spots.forEach(s => {
+          const m = L.marker([s.lat, s.lon]).addTo(pMap).bindPopup(`<b>[${s.category}] ${s.name}</b><br>${s.notes || ''}`);
+          pMarkers.push(m);
+          bounds.push([s.lat, s.lon]);
+        });
+        if (bounds.length > 1) pMap.fitBounds(bounds, { padding: [30, 30] });
+        else pMap.setView(bounds[0], 14);
+        document.getElementById('mMapSummary').textContent = `${spots.length} synced pin${spots.length === 1 ? '' : 's'} loaded on your private map.`;
+      } else {
+        pMap.setView([lat, lon], 13);
+      }
+    }
+
+    function renderCatchLogs() {
+      let logs = [];
+      try { logs = JSON.parse(localStorage.getItem('ac_phone_catches_v1') || '[]'); } catch {}
+      document.getElementById('logCount').textContent = logs.length;
+      document.getElementById('logList').innerHTML = logs.length ? logs.map(c => `
+        <div class="rounded-lg bg-[#08171C] border border-[#2B4B56] p-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-white">${c.species}</span>
+            <span class="text-[10px] text-[#6BC7DA]">${c.weight || ''}</span>
+          </div>
+          <div class="text-[10px] text-[#9AB4BD]">${c.lure ? `Lure: ${c.lure} · ` : ''}${c.when}</div>
+        </div>
+      `).join('') : '<div class="text-[#9AB4BD]">No catches logged on this trip yet.</div>';
+    }
+    window.saveCatchLog = () => {
+      const species = document.getElementById('logSpecies').value.trim();
+      if (!species) return;
+      const weight = document.getElementById('logWeight').value.trim();
+      const lure = document.getElementById('logLure').value.trim();
+      let logs = [];
+      try { logs = JSON.parse(localStorage.getItem('ac_phone_catches_v1') || '[]'); } catch {}
+      logs.unshift({ species, weight, lure, when: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
+      try { localStorage.setItem('ac_phone_catches_v1', JSON.stringify(logs)); } catch {}
+      document.getElementById('logSpecies').value = '';
+      document.getElementById('logWeight').value = '';
+      document.getElementById('logLure').value = '';
+      renderCatchLogs();
+    };
+
     function decodeTripParam(raw) {
       if (!raw) return null;
       let b64 = raw.trim();
@@ -136,6 +285,7 @@
 
     function renderTrip(trip, sourceLabel) {
       if (!trip) return;
+      currentTrip = trip;
       document.getElementById('mTripName').textContent = trip.tripName || 'Morning Trip';
       document.getElementById('mSyncBadge').textContent = sourceLabel;
       document.getElementById('mCoords').textContent = (trip.targetLat != null && trip.targetLon != null) ? `${(+trip.targetLat).toFixed(4)}, ${(+trip.targetLon).toFixed(4)}` : '';
@@ -176,7 +326,9 @@
 
       const baits = Array.isArray(trip.baits) ? trip.baits : [];
       document.getElementById('mBaitCount').textContent = baits.length;
-      document.getElementById('mBaits').innerHTML = baits.length ? baits.map(b => `<span class="px-2 py-0.5 rounded-full bg-[#0F242B] border border-[#2B4B56] text-[11px]">${b}</span>`).join('') : '<span class="text-[#9AB4BD]">None packed.</span>';
+      const baitChips = baits.length ? baits.map(b => `<span class="px-2 py-0.5 rounded-full bg-[#0F242B] border border-[#2B4B56] text-[11px]">${b}</span>`).join('') : '<span class="text-[#9AB4BD]">None packed.</span>';
+      document.getElementById('mBaits').innerHTML = baitChips;
+      document.getElementById('mTackleBox').innerHTML = baitChips;
 
       const ess = [
         ['Weather-appropriate gear', !!trip.weatherGearPacked],
@@ -213,6 +365,8 @@
     window.addEventListener('storage', (e) => {
       if (e.key === 'ac_pushed_trip_v1' || e.key === 'ac_active_trip_v1') loadInitial();
     });
+    renderCatchLogs();
+    switchTab('trip');
     loadInitial();
   </script>
 </body>
