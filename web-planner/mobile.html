@@ -352,8 +352,12 @@
           const inDusk = nowMin >= duskStart && nowMin <= duskEnd;
           const inMinor = (nowMin >= minorDayStart && nowMin <= minorDayEnd) || (nowMin >= minorNightStart && nowMin <= minorNightEnd);
           const badge = (inDawn || inDusk) ? 'Active Major Bite' : inMinor ? 'Active Minor Bite' : (nowMin < dawnStart ? `Next Major: ${fmtClock(dawnStart)}` : nowMin < duskStart ? `Next Major: ${fmtClock(duskStart)}` : `Next Major: Dawn ${fmtClock(dawnStart)}`);
+          const style = c.temperature_2m < 60 ? 'Slow finesse bite' : c.wind_speed_10m >= 12 ? 'Wind-blown reaction bite' : 'Balanced finesse & moving baits';
           bwEl.innerHTML = `
-            <div><span class="px-1.5 py-0.5 rounded bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA] font-semibold text-[10px]">${badge}</span></div>
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="px-1.5 py-0.5 rounded bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA] font-semibold text-[10px]">${badge}</span>
+              <span class="text-[10px] text-[#FDBA74] font-semibold">${style}</span>
+            </div>
             <div class="text-[10px] text-[#9AB4BD]"><b class="text-[#6BC7DA]">Major Bite Windows:</b> <b class="text-white">${fmtClock(dawnStart)}–${fmtClock(dawnEnd)}</b> &bull; <b class="text-white">${fmtClock(duskStart)}–${fmtClock(duskEnd)}</b></div>
             <div class="text-[10px] text-[#9AB4BD]"><b class="text-[#9AB4BD]">Minor Bite Windows:</b> <b class="text-white">${fmtClock(minorDayStart)}–${fmtClock(minorDayEnd)}</b> &bull; <b class="text-white">${fmtClock(minorNightStart)}–${fmtClock(minorNightEnd)}</b></div>
           `;
