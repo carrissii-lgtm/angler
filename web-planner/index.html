@@ -125,6 +125,7 @@
       </div>
       <p class="text-xs text-[#9AB4BD]">Scan this QR code with your phone, open the deep link, or download the GPX file to load every spot, tackle shop, and bait into Angler Command.</p>
       <div id="qrcode" class="bg-white p-3 rounded-xl w-fit mx-auto"></div>
+      <div id="turnByTurnBox" class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2 text-xs"></div>
       <div class="space-y-2">
         <input id="deepLinkField" type="text" readonly class="w-full text-[11px] font-mono bg-[#08171C] border border-[#2B4B56] rounded-lg px-2.5 py-2 text-[#6BC7DA]" />
         <div class="flex gap-2">
@@ -397,17 +398,73 @@
       return `angleriq://trip?data=${b64}`;
     }
 
+    function buildRouteUrl(spots) {
+      if (!spots || !spots.length) return '';
+      if (spots.length === 1) {
+        return `https://www.google.com/maps/dir/?api=1&destination=${spots[0].lat},${spots[0].lon}&travelmode=driving`;
+      }
+      const origin = `${spots[0].lat},${spots[0].lon}`;
+      const dest = `${spots[spots.length - 1].lat},${spots[spots.length - 1].lon}`;
+      const mid = spots.slice(1, -1).map(s => `${s.lat},${s.lon}`).join('|');
+      return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(dest)}${mid ? `&waypoints=${encodeURIComponent(mid)}` : ''}&travelmode=driving`;
+    }
+
+    function renderTurnByTurnModal() {
+      const box = document.getElementById('turnByTurnBox');
+      if (!box) return;
+      const spots = state.spots || [];
+      if (!spots.length) {
+        box.innerHTML = `<div class="text-[#9AB4BD]">Pin 1 or more spots (e.g., Fairmount Pool, Walmart, FDR Park) to enable turn-by-turn GPS directions.</div>`;
+        return;
+      }
+      const fullUrl = buildRouteUrl(spots);
+      if (spots.length === 1) {
+        box.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-white">Turn-by-Turn GPS</span>
+            <span class="text-[10px] text-[#9AB4BD]">1 stop pinned</span>
+          </div>
+          <a href="${fullUrl}" target="_blank" rel="noopener" class="block w-full text-center text-xs font-semibold py-2 rounded-lg bg-[#D96B27] text-white hover:bg-[#ea7b35]">Navigate to ${spots[0].name} (GPS)</a>
+          <div class="text-[10px] text-[#9AB4BD]">Pin a second stop (like Walmart or FDR Park) to route pin-to-pin.</div>
+        `;
+        return;
+      }
+      const legs = spots.slice(0, -1).map((from, idx) => {
+        const to = spots[idx + 1];
+        const legUrl = `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lon}&destination=${to.lat},${to.lon}&travelmode=driving`;
+        return `<a href="${legUrl}" target="_blank" rel="noopener" class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-[#0F242B] border border-[#2B4B56] text-[11px] text-[#E4F0F3] hover:border-[#6BC7DA]">
+          <span class="truncate">${idx + 1}. ${from.name} &rarr; ${to.name}</span>
+          <span class="shrink-0 text-[#6BC7DA] font-semibold">Go &rarr;</span>
+        </a>`;
+      }).join('');
+      box.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold text-white">Turn-by-Turn GPS Route</span>
+          <span class="text-[10px] text-[#6BC7DA]">${spots.length} stops</span>
+        </div>
+        <a href="${fullUrl}" target="_blank" rel="noopener" class="block w-full text-center text-xs font-semibold py-2 rounded-lg bg-[#D96B27] text-white hover:bg-[#ea7b35]">Open Full ${spots.length}-Stop Route in Maps</a>
+        <div class="space-y-1 max-h-28 overflow-y-auto">${legs}</div>
+      `;
+    }
+
     document.getElementById('pushBtn').addEventListener('click', () => {
       const link = buildSyncLink();
       document.getElementById('deepLinkField').value = link;
       const qrEl = document.getElementById('qrcode');
       qrEl.innerHTML = '';
       new QRCode(qrEl, { text: link, width: 180, height: 180 });
+      renderTurnByTurnModal();
       document.getElementById('pushModal').classList.remove('hidden');
     });
 
     document.getElementById('closeModal').addEventListener('click', () => {
       document.getElementById('pushModal').classList.add('hidden');
+    });
+    document.getElementById('pushModal').addEventListener('click', (e) => {
+      if (e.target.id === 'pushModal') document.getElementById('pushModal').classList.add('hidden');
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') document.getElementById('pushModal').classList.add('hidden');
     });
 
     document.getElementById('copyLinkBtn').addEventListener('click', async () => {
@@ -417,8 +474,11 @@
     });
 
     document.getElementById('downloadGpxBtn').addEventListener('click', () => {
-      const wpts = state.spots.map(s => `  <wpt lat="${s.lat}" lon="${s.lon}"><name>[${s.category}] ${s.name}</name><desc>${s.notes}</desc></wpt>`).join('\n');
-      const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Angler Command Desktop">\n${wpts}\n</gpx>`;
+      const tripTitle = document.getElementById('tripName').value || 'Angler Command Trip';
+      const wpts = state.spots.map(s => `  <wpt lat="${s.lat}" lon="${s.lon}"><name>[${s.category}] ${s.name}</name><desc>${s.notes || ''}</desc></wpt>`).join('\n');
+      const rtePts = state.spots.map(s => `    <rtept lat="${s.lat}" lon="${s.lon}"><name>${s.name}</name></rtept>`).join('\n');
+      const rte = state.spots.length >= 2 ? `\n  <rte><name>${tripTitle}</name>\n${rtePts}\n  </rte>` : '';
+      const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Angler Command Desktop">\n${wpts}${rte}\n</gpx>`;
       const blob = new Blob([gpx], { type: 'application/gpx+xml' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
