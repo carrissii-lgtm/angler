@@ -58,18 +58,7 @@
         <div id="weatherText" class="text-[#9AB4BD]">Search a river/lake or click the map to load live wind, temp &amp; pressure.</div>
       </div>
 
-      <!-- Planned Baits -->
-      <div class="space-y-2">
-        <div class="text-xs font-bold text-white">Baits &amp; Lures to Pack</div>
-        <div id="lureSuggest"></div>
-        <div class="flex gap-2">
-          <input id="baitInput" type="text" placeholder="e.g. 3/8 oz Chartreuse Spinnerbait" class="flex-1 text-xs bg-[#08171C] border border-[#2B4B56] rounded-lg px-3 py-1.5 text-white" />
-          <button id="addBaitBtn" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#6BC7DA] text-[#032D36]">Add</button>
-        </div>
-        <div id="baitsList" class="flex flex-wrap gap-1.5"></div>
-      </div>
-
-      <!-- Local Waters -->
+      <!-- Local Waters (above Baits & Lures so you pick the water + fish first) -->
       <div class="space-y-2">
         <div class="flex items-center justify-between">
           <div class="text-xs font-bold text-white">Local Waters (<span id="watersCount">0</span>)</div>
@@ -83,6 +72,17 @@
         <div id="watersStatus" class="text-[11px] text-[#9AB4BD]">Loading lakes, ponds, rivers and creeks around you&hellip;</div>
         <div id="watersFilters" class="flex flex-wrap gap-1"></div>
         <div id="watersList" class="space-y-1.5 text-xs"></div>
+      </div>
+
+      <!-- Planned Baits -->
+      <div class="space-y-2">
+        <div class="text-xs font-bold text-white">Baits &amp; Lures to Pack</div>
+        <div id="lureSuggest"></div>
+        <div class="flex gap-2">
+          <input id="baitInput" type="text" placeholder="e.g. 3/8 oz Chartreuse Spinnerbait" class="flex-1 text-xs bg-[#08171C] border border-[#2B4B56] rounded-lg px-3 py-1.5 text-white" />
+          <button id="addBaitBtn" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#6BC7DA] text-[#032D36]">Add</button>
+        </div>
+        <div id="baitsList" class="flex flex-wrap gap-1.5"></div>
       </div>
 
       <!-- Tackle Shops (own drop-down) -->
@@ -792,6 +792,37 @@
       }).sort((a, b) => b.score - a.score).slice(0, 3);
     }
 
+    const LURE_IMG_MAP = {
+      HOLLOW_FROG: 'lures/lure_hollow_frog.jpg',
+      TEXAS_WORM: 'lures/lure_texas_worm.jpg',
+      CHATTERBAIT: 'lures/lure_chatterbait.jpg',
+      SPINNERBAIT: 'lures/lure_spinnerbait.jpg',
+      CRANKBAIT: 'lures/lure_crankbait.jpg',
+      POPPING_CORK: 'lures/lure_popping_cork.jpg',
+      SPOON: 'lures/lure_spoon.jpg',
+      JIG: 'lures/lure_jig.jpg',
+    };
+    let expandedLureId = null;
+
+    function lurePhotoUrl(l) {
+      const k = (l.visualKey || '').toUpperCase();
+      if (LURE_IMG_MAP[k]) return LURE_IMG_MAP[k];
+      const n = (l.name || '').toLowerCase();
+      if (/spinner/.test(n)) return 'lures/lure_spinnerbait.jpg';
+      if (/crank|jerk/.test(n)) return 'lures/lure_crankbait.jpg';
+      if (/chatter|bladed/.test(n)) return 'lures/lure_chatterbait.jpg';
+      if (/frog/.test(n)) return 'lures/lure_hollow_frog.jpg';
+      if (/spoon/.test(n)) return 'lures/lure_spoon.jpg';
+      if (/cork|pop/.test(n)) return 'lures/lure_popping_cork.jpg';
+      if (/senko|worm|craw|plastic/.test(n)) return 'lures/lure_texas_worm.jpg';
+      return 'lures/lure_jig.jpg';
+    }
+
+    window.toggleLureCard = (id) => {
+      expandedLureId = expandedLureId === id ? null : id;
+      renderLures();
+    };
+
     window.renderLures = function () {
       const el = document.getElementById('lureSuggest');
       if (!el) return;
@@ -802,21 +833,47 @@
       }
       const picks = topLures(state.targetFish, w);
       el.innerHTML = `
-        <div class="text-[10px] text-[#9AB4BD] pb-1">Top 3 for <b class="text-[#D96B27]">${state.targetFish}</b> at <b class="text-white">${w.name}</b>${state.wx ? ` &middot; ${Math.round(state.wx.temp)}&deg;F, wind ${Math.round(state.wx.wind)} mph` : ''}</div>
-        ${picks.map((p, i) => `
-          <div class="rounded-lg bg-[#08171C] border border-[#2B4B56] p-2 mb-1.5">
+        <div class="text-[10px] text-[#9AB4BD] pb-1">Top 3 for <b class="text-[#D96B27]">${state.targetFish}</b> at <b class="text-white">${w.name}</b>${state.wx ? ` &middot; ${Math.round(state.wx.temp)}&deg;F, wind ${Math.round(state.wx.wind)} mph` : ''} <span class="text-[#6BC7DA]">(tap any lure for photo &amp; rig)</span></div>
+        ${picks.map((p, i) => {
+          const isOpen = expandedLureId === p.l.id;
+          const isPacked = state.baits.includes(p.l.name);
+          const photo = lurePhotoUrl(p.l);
+          return `
+          <div onclick="toggleLureCard('${p.l.id}')" class="rounded-lg bg-[#08171C] border ${isOpen ? 'border-[#6BC7DA]' : 'border-[#2B4B56]'} p-2 mb-1.5 cursor-pointer hover:border-[#6BC7DA]/70 transition-colors">
             <div class="flex items-start justify-between gap-2">
-              <div class="text-[11px] font-bold text-white">${i + 1}. ${p.l.name}</div>
-              <button onclick="packLure('${p.l.id}')" class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded bg-[#6BC7DA] text-[#032D36]">+ Pack</button>
+              <div class="flex items-center gap-2 min-w-0">
+                <img src="${photo}" alt="${p.l.name}" class="w-9 h-9 rounded object-cover border border-[#2B4B56] shrink-0 bg-[#041014]" />
+                <div class="min-w-0">
+                  <div class="text-[11px] font-bold text-white truncate">${i + 1}. ${p.l.name}</div>
+                  <div class="text-[10px] text-[#6BC7DA] truncate">Colors: ${p.colors}</div>
+                </div>
+              </div>
+              <button onclick="event.stopPropagation(); packLure('${p.l.id}')" class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded ${isPacked ? 'bg-[#10B981]/20 border border-[#10B981]/50 text-[#6EE7B7]' : 'bg-[#6BC7DA] text-[#032D36]'}">${isPacked ? '&#10003; Packed' : '+ Pack'}</button>
             </div>
-            <div class="text-[10px] text-[#6BC7DA]">Colors: ${p.colors}</div>
-            <div class="text-[10px] text-[#E4F0F3]">${p.l.howToFish}</div>
-            <div class="text-[10px] text-[#9AB4BD]">Rig: ${p.l.rigSpec}${p.why.length ? ` &middot; <i>${p.why.join(', ')}</i>` : ''}</div>
-          </div>`).join('')}`;
+            ${isOpen ? `
+              <div class="mt-2 pt-2 border-t border-[#2B4B56]/70 space-y-2">
+                <img src="${photo}" alt="${p.l.name}" class="w-full h-36 rounded-lg object-cover border border-[#2B4B56] bg-[#041014]" />
+                <div class="text-[10px] text-[#E4F0F3]">${p.l.howToFish}</div>
+                <div class="text-[10px] text-[#9AB4BD]"><b>Rig:</b> ${p.l.rigSpec}</div>
+                <div class="flex flex-wrap gap-1 text-[9px]">
+                  <span class="px-1.5 py-0.5 rounded bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA]">Depth: ${p.l.targetDepth}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-[#0F242B] border border-[#2B4B56] text-[#9AB4BD]">Clarity: ${p.l.clarityMatch}</span>
+                  ${p.why.map(r => `<span class="px-1.5 py-0.5 rounded bg-[#0F242B] border border-[#2B4B56] text-[#FDBA74]">${r}</span>`).join('')}
+                </div>
+              </div>` : `
+              <div class="text-[10px] text-[#E4F0F3] mt-1">${p.l.howToFish}</div>
+              <div class="text-[10px] text-[#9AB4BD]">Rig: ${p.l.rigSpec}${p.why.length ? ` &middot; <i>${p.why.join(', ')}</i>` : ''}</div>`}
+          </div>`;
+        }).join('')}`;
     };
     window.packLure = (id) => {
       const l = LURE_CATALOG.find(x => x.id === id);
-      if (l && !state.baits.includes(l.name)) { state.baits.push(l.name); renderBaits(); }
+      if (!l) return;
+      const idx = state.baits.indexOf(l.name);
+      if (idx === -1) state.baits.push(l.name);
+      else state.baits.splice(idx, 1);
+      renderBaits();
+      renderLures();
     };
     window.setTargetFish = (i) => {
       const f = fishCache[selectedWater];
