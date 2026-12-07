@@ -44,7 +44,19 @@
       </div>
 
       <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
-        <div class="font-bold text-white">Packed Baits &amp; Lures (<span id="mBaitCount">0</span>)</div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold text-white">Target Fish &amp; Top 3 Lures</span>
+          <span id="mFishSource" class="text-[10px] text-[#9AB4BD]"></span>
+        </div>
+        <div id="mSpeciesChips" class="flex flex-wrap gap-1"></div>
+        <div id="mTopLures" class="space-y-1.5 pt-1"></div>
+      </div>
+
+      <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold text-white">Packed Baits &amp; Lures (<span id="mBaitCount">0</span>)</span>
+          <span id="mSavedTripsBox" class="text-[10px]"></span>
+        </div>
         <div id="mBaits" class="flex flex-wrap gap-1.5"></div>
       </div>
 
@@ -230,14 +242,152 @@
       try { return await Promise.any([nom, om]); } catch { return null; }
     }
 
+    let METRO_INDEX = null;
+    async function getMetroIndex() {
+      if (METRO_INDEX) return METRO_INDEX;
+      try { METRO_INDEX = await (await fetch('metro-waters.json')).json(); } catch { METRO_INDEX = {}; }
+      return METRO_INDEX;
+    }
+
+    function distMilesMobile(lat1, lon1, lat2, lon2) {
+      const R = 3958.8, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    }
+
+    let M_LURE_CATALOG = [];
+    let M_LURES_FOR = {};
+    let mWx = null;
+    let mTargetFish = 'Largemouth Bass';
+    let mSpeciesList = ['Largemouth Bass', 'Bluegill', 'Channel Catfish', 'Black Crappie'];
+    const M_LURE_IMG = {
+      fw_senko_wacky: 'lures/lure_fw_senko_wacky.jpg',
+      fw_spinnerbait_dw: 'lures/lure_fw_spinnerbait_dw.jpg',
+      fw_squarebill_15: 'lures/lure_fw_squarebill_15.jpg',
+      fw_ned_rig: 'lures/lure_fw_ned_rig.jpg',
+      fw_curly_tail_jig: 'lures/lure_fw_curly_tail_jig.jpg',
+      fw_inline_spinner: 'lures/lure_fw_inline_spinner.jpg',
+      fw_crappie_tube: 'lures/lure_fw_crappie_tube.jpg',
+      fw_catfish_punch: 'lures/lure_fw_catfish_punch.jpg',
+      fw_cut_shad: 'lures/lure_fw_cut_shad.jpg',
+      sw_paddletail_jig: 'lures/lure_sw_paddletail_jig.jpg',
+      sw_gold_spoon: 'lures/lure_sw_gold_spoon.jpg'
+    };
+    async function loadMobileLureCatalog() {
+      try {
+        const src = await (await fetch('RegionalLureCatalog.kt', { cache: 'no-store' })).text();
+        const blocks = src.match(/RegionalLureEntry\(([\s\S]*?)\n\s*\),/g) || [];
+        M_LURE_CATALOG = blocks.map(b => {
+          const o = {};
+          for (const m of b.matchAll(/(\w+)\s*=\s*"((?:[^"\\]|\\.)*)"/g)) o[m[1]] = m[2].replace(/\\(.)/g, '$1');
+          const sp = b.match(/species\s*=\s*listOf\(([^)]*)\)/);
+          o.species = sp ? [...sp[1].matchAll(/"([^"]+)"/g)].map(m => m[1]) : [];
+          return o;
+        }).filter(l => l.id && (l.waterScope === 'FRESHWATER' || l.waterScope === 'BOTH'));
+        M_LURES_FOR = {};
+        M_LURE_CATALOG.forEach(l => l.species.forEach(g => (M_LURES_FOR[g] = M_LURES_FOR[g] || []).push(l.id)));
+        renderMobileLures();
+      } catch {}
+    }
+    function mobileFishGroup(n) {
+      const s = (n || '').toLowerCase();
+      if (/bluegill|sunfish|redear|longear|bream/.test(s)) return 'Sunfish & Bream';
+      if (/crappie/.test(s)) return 'Crappie';
+      if (/catfish|bullhead/.test(s)) return 'Catfish';
+      if (/trout/.test(s)) return 'Trout';
+      return 'Largemouth Bass';
+    }
+    function stripLine(rig) {
+      return (rig || '').split(/[•·]/).flatMap(s => s.split(/\s+or\s+/i)).map(s => s.trim())
+        .filter(s => s && !(/\b\d+(?:[–-]\d+)?\s*lb\b/i.test(s) || /\b(fluoro|fluorocarbon|braid|mono|monofilament|copolymer|line)\b/i.test(s))).join(' · ');
+    }
+    function renderMobileLures() {
+      const chipsEl = document.getElementById('mSpeciesChips');
+      const luresEl = document.getElementById('mTopLures');
+      if (!chipsEl || !luresEl) return;
+      chipsEl.innerHTML = mSpeciesList.map(sp => `
+        <button onclick="setMobileFish('${sp.replace(/'/g, "\\'")}')" class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${mTargetFish === sp ? 'bg-[#D96B27] text-white' : 'bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA]'}">${sp}</button>
+      `).join('');
+      if (!M_LURE_CATALOG.length) { luresEl.innerHTML = '<div class="text-[#9AB4BD]">Loading lure catalog…</div>'; return; }
+      const ids = M_LURES_FOR[mobileFishGroup(mTargetFish)] || M_LURES_FOR['Largemouth Bass'] || [];
+      const picks = ids.map(id => M_LURE_CATALOG.find(l => l.id === id)).filter(Boolean).slice(0, 3);
+      const packed = currentTrip?.baits || [];
+      luresEl.innerHTML = picks.map((l, i) => {
+        const isPacked = packed.includes(l.name);
+        const img = M_LURE_IMG[l.id] || 'lures/lure_fw_senko_wacky.jpg';
+        const rig = stripLine(l.rigSpec);
+        return `
+          <div class="rounded-lg bg-[#0F242B] border border-[#2B4B56] p-2 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <img src="${img}" alt="${l.name}" class="w-8 h-8 rounded object-cover border border-[#2B4B56] shrink-0" />
+              <div class="min-w-0">
+                <div class="font-bold text-white truncate">${i + 1}. ${l.name}</div>
+                <div class="text-[10px] text-[#9AB4BD] truncate">${rig || l.howToFish}</div>
+              </div>
+            </div>
+            <button onclick="toggleMobileBait('${l.name.replace(/'/g, "\\'")}')" class="shrink-0 px-2 py-0.5 rounded text-[10px] font-semibold ${isPacked ? 'bg-[#10B981]/20 border border-[#10B981]/50 text-[#6EE7B7]' : 'bg-[#6BC7DA] text-[#032D36]'}">${isPacked ? '&#10003; Packed' : '+ Pack'}</button>
+          </div>
+        `;
+      }).join('');
+    }
+    window.setMobileFish = (sp) => { mTargetFish = sp; renderMobileLures(); };
+    window.toggleMobileBait = (name) => {
+      if (!currentTrip) return;
+      currentTrip.baits = Array.isArray(currentTrip.baits) ? currentTrip.baits : [];
+      const idx = currentTrip.baits.indexOf(name);
+      if (idx === -1) currentTrip.baits.push(name); else currentTrip.baits.splice(idx, 1);
+      renderTrip(currentTrip, document.getElementById('mSyncBadge').textContent);
+    };
+    async function loadMobileSpecies(lat, lon) {
+      if (lat == null || lon == null) return;
+      const srcEl = document.getElementById('mFishSource');
+      try {
+        const res = await fetch(`https://api.inaturalist.org/v1/observations/species_counts?lat=${lat}&lng=${lon}&radius=3&taxon_id=47178&verifiable=true&per_page=12`);
+        const d = await res.json();
+        const names = (d.results || []).map(r => r.taxon?.preferred_common_name).filter(Boolean).slice(0, 6);
+        if (names.length) {
+          mSpeciesList = names;
+          if (!mSpeciesList.includes(mTargetFish)) mTargetFish = mSpeciesList[0];
+          if (srcEl) srcEl.textContent = 'iNaturalist catches';
+          renderMobileLures();
+          return;
+        }
+      } catch {}
+      mSpeciesList = ['Largemouth Bass', 'Bluegill', 'Channel Catfish', 'Black Crappie'];
+      if (srcEl) srcEl.textContent = 'Typical freshwater';
+      renderMobileLures();
+    }
+
     let planFoundWaters = [];
     async function searchMobilePlace() {
       const q = (document.getElementById('planSearchInput').value || '').trim();
       if (!q) return;
       const st = document.getElementById('planStatus');
       const list = document.getElementById('planWatersList');
+      const t0 = performance.now();
       st.textContent = `Searching "${q}"…`;
       list.innerHTML = '';
+
+      const idx = await getMetroIndex();
+      const norm = q.toLowerCase().replace(/,.*$/, '').replace(/\s+/g, ' ').trim();
+      const hitKey = Object.keys(idx).find(k => norm === k || norm.replace(/\s+/g, '') === k.replace(/\s+/g, ''));
+      if (hitKey && idx[hitKey]?.waters?.length) {
+        const m = idx[hitKey];
+        planFoundWaters = m.waters;
+        const ms = Math.max(1, Math.round(performance.now() - t0));
+        st.textContent = `${planFoundWaters.length} waters near ${m.label} (${ms} ms). Tap to set as your trip:`;
+        list.innerHTML = planFoundWaters.map((w, i) => `
+          <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-bold text-white truncate">${w.name}</div>
+              <div class="text-[10px] text-[#9AB4BD]">${w.cat}</div>
+            </div>
+            <button onclick="selectMobileWater(${i})" class="shrink-0 px-2.5 py-1 rounded-lg bg-[#6BC7DA] text-[#032D36] font-bold text-[11px]">Set Trip</button>
+          </div>
+        `).join('');
+        return;
+      }
+
       const place = await fastGeocode(q);
       if (!place) { st.textContent = `Could not find "${q}".`; return; }
       st.textContent = `Loading waters near ${place.name}…`;
@@ -270,12 +420,21 @@
     window.selectMobileWater = (i) => {
       const w = planFoundWaters[i];
       if (!w) return;
+      const oldSpots = currentTrip?.spots || [];
+      const nearbySpots = oldSpots.filter(s => s.name !== w.name && distMilesMobile(w.lat, w.lon, s.lat, s.lon) <= 50);
+      if (currentTrip && oldSpots.length > nearbySpots.length) {
+        try {
+          const saved = JSON.parse(localStorage.getItem('ac_saved_trips_v1') || '{}');
+          saved[currentTrip.tripName || 'Previous Trip'] = currentTrip;
+          localStorage.setItem('ac_saved_trips_v1', JSON.stringify(saved));
+        } catch {}
+      }
       const nextTrip = {
         ...(currentTrip || {}),
         tripName: `${w.name} Trip`,
         targetLat: w.lat,
         targetLon: w.lon,
-        spots: [{ category: 'Spot', name: w.name, notes: w.cat, lat: w.lat, lon: w.lon }, ...(currentTrip?.spots || []).filter(s => s.name !== w.name)]
+        spots: [{ category: 'Spot', name: w.name, notes: w.cat, lat: w.lat, lon: w.lon }, ...nearbySpots]
       };
       renderTrip(nextTrip, 'Updated on Phone');
       switchTab('trip');
@@ -474,6 +633,8 @@
       document.getElementById('mSyncBadge').textContent = sourceLabel;
       document.getElementById('mCoords').textContent = (trip.targetLat != null && trip.targetLon != null) ? `${(+trip.targetLat).toFixed(4)}, ${(+trip.targetLon).toFixed(4)}` : '';
       loadMobileWeather(trip.targetLat, trip.targetLon);
+      loadMobileSpecies(trip.targetLat, trip.targetLon);
+      renderMobileLures();
 
       const spots = Array.isArray(trip.spots) ? trip.spots : [];
       const fishSpots = spots.filter(s => s.category !== 'Tackle Shop');
@@ -553,6 +714,7 @@
       switchTab(e.state?.tab || 'map', true);
     });
     renderCatchLogs();
+    loadMobileLureCatalog();
     try { history.replaceState({ tab: 'map' }, '', location.href); } catch {}
     switchTab('trip');
     loadInitial();

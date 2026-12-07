@@ -181,7 +181,7 @@ class MainActivity : ComponentActivity() {
     setContent {
       val incomingTripUri =
         remember(intent?.dataString) {
-          val uri = intent?.data?.takeIf { it.scheme == "angleriq" && it.host == "trip" }?.toString()
+          val uri = intent?.data?.takeIf { (it.scheme == "anglercommand" || it.scheme == "angleriq") && it.host == "trip" }?.toString()
           if (uri != null) intent?.data = null
           uri
         }

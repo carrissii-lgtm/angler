@@ -1744,7 +1744,7 @@ class AnglerViewModel(
         val raw = payloadOrLink.trim()
         val jsonText =
           when {
-            raw.startsWith("angleriq://", ignoreCase = true) -> {
+            raw.startsWith("anglercommand://", ignoreCase = true) || raw.startsWith("angleriq://", ignoreCase = true) -> {
               val dataParam = android.net.Uri.parse(raw).getQueryParameter("data")
                 ?: throw IllegalArgumentException("Missing trip data parameter.")
               String(
@@ -1813,6 +1813,9 @@ class AnglerViewModel(
           val liveWeather = repository.fetchLiveWeather(tripName, firstLat, firstLon)
           applyWeather(liveWeather, firstLat, firstLon)
           fetchDynamicWaterBodyIntel(tripName, firstLat, firstLon, liveWeather, forceRefresh = false)
+          if (offlineManager.checkOnlineNow() && (offlineManager.packs.value.isEmpty() || canAccessFeature(ProFeature.OFFLINE_TRIP_PACKS))) {
+            downloadOfflineTripPack(locationName = tripName, latitude = firstLat, longitude = firstLon)
+          }
         }
         _statusBanner.value =
           "Synced '$tripName' from desktop ($savedCount spot${if (savedCount == 1) "" else "s"})$baitSuffix"

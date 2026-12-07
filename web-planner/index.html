@@ -267,8 +267,12 @@
         const d = await res.json();
         const c = d.current;
         const windDir = degToCompass(c.wind_direction_10m);
-        state.wx = { temp: c.temperature_2m, clouds: c.cloud_cover, wind: c.wind_speed_10m, windDir };
+        state.wx = { temp: c.temperature_2m, clouds: c.cloud_cover, wind: c.wind_speed_10m, windDir, windDeg: c.wind_direction_10m };
         if (window.renderLures) renderLures();
+        if (window.drawWindOverlay) {
+          const aw = localWaters.find(x => waterKey(x) === selectedWater);
+          if (aw) drawWindOverlay(aw);
+        }
         document.getElementById('weatherText').textContent = `${Math.round(c.temperature_2m)}°F • ${c.cloud_cover}% clouds • Wind ${Math.round(c.wind_speed_10m)} mph${windDir ? ` ${windDir}` : ''} • ${(c.surface_pressure * 0.02953).toFixed(2)} inHg`;
 
         const bwEl = document.getElementById('biteWindows');
@@ -1280,6 +1284,41 @@
       }
       return `<div class="px-1 pt-1.5">${html}</div>`;
     }
+    const windOverlayLayer = L.layerGroup().addTo(map);
+    window.drawWindOverlay = (w) => {
+      windOverlayLayer.clearLayers();
+      if (!w || state.wx?.windDeg == null || !w.layer?.getBounds) return;
+      const b = w.layer.getBounds(), c = b.getCenter();
+      const rLat = Math.max(0.0022, (b.getNorth() - b.getSouth()) * 0.42);
+      const rLon = Math.max(0.0022, (b.getEast() - b.getWest()) * 0.42);
+      const toRad = (state.wx.windDeg + 180) * Math.PI / 180;
+      const dLat = Math.cos(toRad) * rLat, dLon = Math.sin(toRad) * rLon;
+      const upwind = [c.lat - dLat, c.lng - dLon];
+      const downwind = [c.lat + dLat, c.lng + dLon];
+      L.polyline([upwind, downwind], { color: '#FDBA74', weight: 2.5, dashArray: '6 5', interactive: false }).addTo(windOverlayLayer);
+      L.circleMarker(downwind, { radius: 9, color: '#D96B27', fillColor: '#FDBA74', fillOpacity: 0.45, weight: 2 })
+        .bindTooltip(`<b>Wind-Blown Bank</b><br>${state.wx.windDir || ''} ${Math.round(state.wx.wind || 0)} mph pushing bait onto this shoreline`)
+        .addTo(windOverlayLayer);
+    };
+
+    async function findNearestAccess(w) {
+      if (w.accessSnap !== undefined) return w.accessSnap;
+      try {
+        const q = `[out:json][timeout:12];(nwr["leisure"="slipway"](around:900,${w.nearest[0]},${w.nearest[1]});nwr["amenity"="parking"](around:600,${w.nearest[0]},${w.nearest[1]}););out center tags 10;`;
+        const d = await fetchOverpass(q, `access:${w.nearest[0].toFixed(3)},${w.nearest[1].toFixed(3)}`);
+        const els = (d?.elements || []).map(e => {
+          const t = e.tags || {}, c = e.center || { lat: e.lat, lon: e.lon };
+          if (c.lat == null) return null;
+          const isRamp = t.leisure === 'slipway';
+          return { lat: c.lat, lon: c.lon, isRamp, label: isRamp ? (t.name || 'Boat Ramp') : (t.name || 'Public Parking Access'), miles: distMiles(w.nearest[0], w.nearest[1], c.lat, c.lon) };
+        }).filter(Boolean).sort((a, b) => (a.isRamp === b.isRamp ? a.miles - b.miles : a.isRamp ? -1 : 1));
+        w.accessSnap = els[0] || null;
+      } catch {
+        w.accessSnap = null;
+      }
+      return w.accessSnap;
+    }
+
     window.flyToWater = (i, keepFish = false) => {
       const w = localWaters[i];
       if (!w) return;
@@ -1292,8 +1331,10 @@
         renderWaters(); renderLures();
         saveTripState();
       });
+      findNearestAccess(w);
       if (w.layer && w.layer.getBounds) map.fitBounds(w.layer.getBounds(), { maxZoom: 15, padding: [30, 30] });
       if (w.layer && w.layer.openTooltip) w.layer.openTooltip(w.nearest);
+      drawWindOverlay(w);
       state.targetLat = w.nearest[0]; state.targetLon = w.nearest[1];
       if (!keepFish) document.getElementById('tripName').value = `${w.name} Morning Trip`;
       document.getElementById('weatherBox').querySelector('div').textContent = `Target Conditions — ${w.name}`;
@@ -1301,9 +1342,13 @@
       recenterShops(w.nearest[0], w.nearest[1]);
       saveTripState();
     };
-    window.pinWater = (i) => {
+    window.pinWater = async (i) => {
       const w = localWaters[i];
-      const spot = { category: 'Spot', name: w.name, notes: `${CAT_LABEL[w.cat]} — nearest access ~${w.miles.toFixed(1)} mi`, lat: w.nearest[0], lon: w.nearest[1] };
+      const snap = await findNearestAccess(w);
+      const lat = snap ? snap.lat : w.nearest[0];
+      const lon = snap ? snap.lon : w.nearest[1];
+      const notes = snap ? `${snap.label} (${CAT_LABEL[w.cat]}) — ~${w.miles.toFixed(1)} mi` : `${CAT_LABEL[w.cat]} — nearest access ~${w.miles.toFixed(1)} mi`;
+      const spot = { category: 'Spot', name: w.name, notes, lat, lon };
       state.spots.push(spot);
       markers.push(L.marker([spot.lat, spot.lon]).addTo(map).bindPopup(`<b>[Spot] ${spot.name}</b><br>${spot.notes}`));
       renderSpots();
