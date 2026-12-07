@@ -412,39 +412,58 @@
     function renderTurnByTurnModal() {
       const box = document.getElementById('turnByTurnBox');
       if (!box) return;
-      const spots = state.spots || [];
-      if (!spots.length) {
-        box.innerHTML = `<div class="text-[#9AB4BD]">Pin 1 or more spots (e.g., Fairmount Pool, Walmart, FDR Park) to enable turn-by-turn GPS directions.</div>`;
+      const allSpots = state.spots || [];
+      const fishSpots = allSpots.filter(s => s.category !== 'Tackle Shop');
+      const shopSpots = allSpots.filter(s => s.category === 'Tackle Shop');
+      if (!allSpots.length) {
+        box.innerHTML = `<div class="text-[#9AB4BD]">Pin 1 or more fishing spots (e.g., Fairmount Pool, FDR Park) to enable turn-by-turn GPS directions.</div>`;
         return;
       }
-      const fullUrl = buildRouteUrl(spots);
-      if (spots.length === 1) {
-        box.innerHTML = `
+      let html = '';
+      if (fishSpots.length === 1) {
+        const s = fishSpots[0];
+        const url = buildRouteUrl(fishSpots);
+        html += `
           <div class="flex items-center justify-between gap-2">
-            <span class="font-bold text-white">Turn-by-Turn GPS</span>
-            <span class="text-[10px] text-[#9AB4BD]">1 stop pinned</span>
+            <span class="font-bold text-white">Turn-by-Turn GPS (Fishing Spots)</span>
+            <span class="text-[10px] text-[#9AB4BD]">1 spot</span>
           </div>
-          <a href="${fullUrl}" target="_blank" rel="noopener" class="block w-full text-center text-xs font-semibold py-2 rounded-lg bg-[#D96B27] text-white hover:bg-[#ea7b35]">Navigate to ${spots[0].name} (GPS)</a>
-          <div class="text-[10px] text-[#9AB4BD]">Pin a second stop (like Walmart or FDR Park) to route pin-to-pin.</div>
+          <a href="${url}" target="_blank" rel="noopener" class="block w-full text-center text-xs font-semibold py-2 rounded-lg bg-[#D96B27] text-white hover:bg-[#ea7b35]">Navigate to [${s.category}] ${s.name}</a>
+          <div class="text-[10px] text-[#9AB4BD]">Pin a second fishing spot to route spot-to-spot.</div>
         `;
-        return;
+      } else if (fishSpots.length >= 2) {
+        const fullUrl = buildRouteUrl(fishSpots);
+        const legs = fishSpots.slice(0, -1).map((from, idx) => {
+          const to = fishSpots[idx + 1];
+          const legUrl = `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lon}&destination=${to.lat},${to.lon}&travelmode=driving`;
+          return `<a href="${legUrl}" target="_blank" rel="noopener" class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-[#0F242B] border border-[#2B4B56] text-[11px] text-[#E4F0F3] hover:border-[#6BC7DA]">
+            <span class="truncate">${idx + 1}. <span class="text-[#6BC7DA]">[${from.category}]</span> ${from.name} &rarr; <span class="text-[#6BC7DA]">[${to.category}]</span> ${to.name}</span>
+            <span class="shrink-0 text-[#6BC7DA] font-semibold">Go &rarr;</span>
+          </a>`;
+        }).join('');
+        html += `
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-white">Turn-by-Turn GPS (Fishing Spots)</span>
+            <span class="text-[10px] text-[#6BC7DA]">${fishSpots.length} fishing spots</span>
+          </div>
+          <a href="${fullUrl}" target="_blank" rel="noopener" class="block w-full text-center text-xs font-semibold py-2 rounded-lg bg-[#D96B27] text-white hover:bg-[#ea7b35]">Open ${fishSpots.length}-Spot Fishing Route in Maps</a>
+          <div class="space-y-1 max-h-24 overflow-y-auto">${legs}</div>
+        `;
       }
-      const legs = spots.slice(0, -1).map((from, idx) => {
-        const to = spots[idx + 1];
-        const legUrl = `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lon}&destination=${to.lat},${to.lon}&travelmode=driving`;
-        return `<a href="${legUrl}" target="_blank" rel="noopener" class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-[#0F242B] border border-[#2B4B56] text-[11px] text-[#E4F0F3] hover:border-[#6BC7DA]">
-          <span class="truncate">${idx + 1}. ${from.name} &rarr; ${to.name}</span>
-          <span class="shrink-0 text-[#6BC7DA] font-semibold">Go &rarr;</span>
-        </a>`;
-      }).join('');
-      box.innerHTML = `
-        <div class="flex items-center justify-between gap-2">
-          <span class="font-bold text-white">Turn-by-Turn GPS Route</span>
-          <span class="text-[10px] text-[#6BC7DA]">${spots.length} stops</span>
-        </div>
-        <a href="${fullUrl}" target="_blank" rel="noopener" class="block w-full text-center text-xs font-semibold py-2 rounded-lg bg-[#D96B27] text-white hover:bg-[#ea7b35]">Open Full ${spots.length}-Stop Route in Maps</a>
-        <div class="space-y-1 max-h-28 overflow-y-auto">${legs}</div>
-      `;
+      if (shopSpots.length) {
+        const shopLinks = shopSpots.map(s => {
+          const shopUrl = `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}&travelmode=driving`;
+          return `<a href="${shopUrl}" target="_blank" rel="noopener" class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-[#0F242B] border border-[#2B4B56] text-[11px] text-[#E4F0F3] hover:border-[#D96B27]">
+            <span class="truncate"><span class="text-[#D96B27]">[Tackle Shop]</span> ${s.name}</span>
+            <span class="shrink-0 text-[#D96B27] font-semibold">Directions &rarr;</span>
+          </a>`;
+        }).join('');
+        html += `<div class="pt-1.5 border-t border-[#2B4B56]/70 space-y-1">
+          <div class="text-[10px] text-[#9AB4BD]">Optional Tackle Shop Stops (tap if needed):</div>
+          ${shopLinks}
+        </div>`;
+      }
+      box.innerHTML = html;
     }
 
     document.getElementById('pushBtn').addEventListener('click', () => {
@@ -476,8 +495,9 @@
     document.getElementById('downloadGpxBtn').addEventListener('click', () => {
       const tripTitle = document.getElementById('tripName').value || 'Angler Command Trip';
       const wpts = state.spots.map(s => `  <wpt lat="${s.lat}" lon="${s.lon}"><name>[${s.category}] ${s.name}</name><desc>${s.notes || ''}</desc></wpt>`).join('\n');
-      const rtePts = state.spots.map(s => `    <rtept lat="${s.lat}" lon="${s.lon}"><name>${s.name}</name></rtept>`).join('\n');
-      const rte = state.spots.length >= 2 ? `\n  <rte><name>${tripTitle}</name>\n${rtePts}\n  </rte>` : '';
+      const fishRte = state.spots.filter(s => s.category !== 'Tackle Shop');
+      const rtePts = fishRte.map(s => `    <rtept lat="${s.lat}" lon="${s.lon}"><name>${s.name}</name></rtept>`).join('\n');
+      const rte = fishRte.length >= 2 ? `\n  <rte><name>${tripTitle}</name>\n${rtePts}\n  </rte>` : '';
       const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Angler Command Desktop">\n${wpts}${rte}\n</gpx>`;
       const blob = new Blob([gpx], { type: 'application/gpx+xml' });
       const a = document.createElement('a');
