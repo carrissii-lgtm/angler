@@ -261,18 +261,28 @@
     let mTargetFish = 'Largemouth Bass';
     let mSpeciesList = ['Largemouth Bass', 'Bluegill', 'Channel Catfish', 'Black Crappie'];
     const M_LURE_IMG = {
-      fw_senko_wacky: 'lures/lure_fw_senko_wacky.jpg',
-      fw_spinnerbait_dw: 'lures/lure_fw_spinnerbait_dw.jpg',
-      fw_squarebill_15: 'lures/lure_fw_squarebill_15.jpg',
-      fw_ned_rig: 'lures/lure_fw_ned_rig.jpg',
-      fw_curly_tail_jig: 'lures/lure_fw_curly_tail_jig.jpg',
-      fw_inline_spinner: 'lures/lure_fw_inline_spinner.jpg',
-      fw_crappie_tube: 'lures/lure_fw_crappie_tube.jpg',
-      fw_catfish_punch: 'lures/lure_fw_catfish_punch.jpg',
-      fw_cut_shad: 'lures/lure_fw_cut_shad.jpg',
-      sw_paddletail_jig: 'lures/lure_sw_paddletail_jig.jpg',
-      sw_gold_spoon: 'lures/lure_sw_gold_spoon.jpg'
+      HOLLOW_FROG: 'lures/lure_hollow_frog.jpg',
+      TEXAS_WORM: 'lures/lure_texas_worm.jpg',
+      CHATTERBAIT: 'lures/lure_chatterbait.jpg',
+      SPINNERBAIT: 'lures/lure_spinnerbait.jpg',
+      CRANKBAIT: 'lures/lure_crankbait.jpg',
+      POPPING_CORK: 'lures/lure_popping_cork.jpg',
+      SPOON: 'lures/lure_spoon.jpg',
+      JIG: 'lures/lure_jig.jpg'
     };
+    function mobileLurePhoto(l) {
+      const k = (l.visualKey || '').toUpperCase();
+      if (M_LURE_IMG[k]) return M_LURE_IMG[k];
+      const n = (l.name || '').toLowerCase();
+      if (/spinner/.test(n)) return 'lures/lure_spinnerbait.jpg';
+      if (/crank|jerk/.test(n)) return 'lures/lure_crankbait.jpg';
+      if (/chatter|bladed/.test(n)) return 'lures/lure_chatterbait.jpg';
+      if (/frog|topwater|popper/.test(n)) return 'lures/lure_hollow_frog.jpg';
+      if (/spoon/.test(n)) return 'lures/lure_spoon.jpg';
+      if (/cork|float|rig/.test(n)) return 'lures/lure_popping_cork.jpg';
+      if (/senko|worm|craw|ned/.test(n)) return 'lures/lure_texas_worm.jpg';
+      return 'lures/lure_jig.jpg';
+    }
     async function loadMobileLureCatalog() {
       try {
         const src = await (await fetch('RegionalLureCatalog.kt', { cache: 'no-store' })).text();
@@ -319,7 +329,7 @@
       const packed = currentTrip?.baits || [];
       luresEl.innerHTML = picks.map((l, i) => {
         const isPacked = packed.includes(l.name);
-        const img = M_LURE_IMG[l.id] || 'lures/lure_fw_senko_wacky.jpg';
+        const img = mobileLurePhoto(l);
         const rig = stripLine(l.rigSpec);
         return `
           <div class="rounded-lg bg-[#0F242B] border border-[#2B4B56] p-2 flex items-center justify-between gap-2">
