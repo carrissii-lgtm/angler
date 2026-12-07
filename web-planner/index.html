@@ -324,6 +324,16 @@
     const CAT_LABEL = Object.fromEntries(CATS);
     const CAT_DOT = { lake: '#6BC7DA', basin: '#8FA3AA', private: '#B48CFF' };
     let waterFilter = 'all';
+    function isNonFishableWater(tags) {
+      const w = (tags.water || '').toLowerCase();
+      const ww = (tags.waterway || '').toLowerCase();
+      const n = (tags.name || '').toLowerCase();
+      if (['wastewater', 'sewage', 'reflecting_pool', 'fountain', 'swimming_pool', 'moat', 'lock', 'basin'].includes(w)) return true;
+      if (['drain', 'ditch'].includes(ww)) return true;
+      if (/\b(detention|retention|wastewater|sewage|treatment|settling|cooling|fire|spray|splash|reflecting|fountain|drainage\s+ditch|stormwater|culvert)\b/.test(n)) return true;
+      return false;
+    }
+
     function catOf(tags) {
       const n = (tags.name || '').toLowerCase();
       if (['private', 'no', 'customers', 'members'].includes(tags.access)) return 'private';
@@ -420,11 +430,13 @@
         const tags = el.tags || {};
         const c = el.center || (el.lat != null ? { lat: el.lat, lon: el.lon } : null);
         if (!c || !tags.name) continue;
+        if (isNonFishableWater(tags)) continue;
         const type = classifyWater(tags);
+        const cat = catOf(tags);
+        if (cat === 'basin' || cat === 'canal') continue;
         const k = `${type}|${tags.name}`;
         const d = distMiles(lat, lon, c.lat, c.lon);
         const g = groups.get(k);
-        const cat = catOf(tags);
         if (g && cat === 'private') g.cat = 'private';
         if (!g) groups.set(k, { name: tags.name, type, cat, center: [c.lat, c.lon], nearest: [c.lat, c.lon], miles: d, layer: null });
         else if (d < g.miles) { g.nearest = [c.lat, c.lon]; g.miles = d; }
@@ -673,7 +685,8 @@
 
     function tagFishRecords(inatPts, gbifPts) {
       if (!inatPts && !gbifPts) return;
-      const cell = 0.005;
+      // Tight ~200m proximity grid so river sightings don't falsely tag unrelated nearby ponds
+      const cell = 0.0018;
       const gi = makeGrid(inatPts, cell), gg = makeGrid(gbifPts, cell);
       for (const w of localWaters) {
         w.isLarge = w.cat === 'river' || w.cat === 'bayou' || (w.areaAcres || 0) >= LARGE_ACRES;
