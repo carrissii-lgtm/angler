@@ -132,6 +132,7 @@
           <button id="copyLinkBtn" class="flex-1 text-xs font-semibold py-2 rounded-lg bg-[#6BC7DA] text-[#032D36]">Copy Sync Link</button>
           <button id="downloadGpxBtn" class="flex-1 text-xs font-semibold py-2 rounded-lg border border-[#2B4B56] text-white hover:bg-[#08171C]">Download .GPX</button>
         </div>
+        <a id="openPhonePreviewBtn" href="mobile.html" target="_blank" rel="noopener" class="block w-full text-center text-xs font-semibold py-2 rounded-lg bg-[#08171C] border border-[#6BC7DA]/60 text-[#6BC7DA] hover:bg-[#0F242B]">Open Phone Companion Tab &rarr;</a>
       </div>
     </div>
   </div>
@@ -391,7 +392,10 @@
         targetLat: state.targetLat,
         targetLon: state.targetLon,
         baits: state.baits,
-        spots: state.spots
+        spots: state.spots,
+        weatherGearPacked: !!state.weatherGearPacked,
+        hydrationPacked: !!state.hydrationPacked,
+        foodPacked: !!state.foodPacked
       };
       const json = JSON.stringify(payload);
       const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -469,6 +473,21 @@
     document.getElementById('pushBtn').addEventListener('click', () => {
       const link = buildSyncLink();
       document.getElementById('deepLinkField').value = link;
+      const b64 = link.split('data=')[1] || '';
+      const previewBtn = document.getElementById('openPhonePreviewBtn');
+      if (previewBtn) previewBtn.href = b64 ? `mobile.html?data=${b64}` : 'mobile.html';
+      try {
+        localStorage.setItem('ac_pushed_trip_v1', JSON.stringify({
+          tripName: document.getElementById('tripName').value.trim() || 'Morning Trip',
+          targetLat: state.targetLat,
+          targetLon: state.targetLon,
+          baits: state.baits,
+          spots: state.spots,
+          weatherGearPacked: !!state.weatherGearPacked,
+          hydrationPacked: !!state.hydrationPacked,
+          foodPacked: !!state.foodPacked
+        }));
+      } catch {}
       const qrEl = document.getElementById('qrcode');
       qrEl.innerHTML = '';
       new QRCode(qrEl, { text: link, width: 180, height: 180 });

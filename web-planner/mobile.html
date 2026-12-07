@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Angler Command — Phone Companion</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-[#020A0D] text-[#E4F0F3] min-h-screen flex items-center justify-center p-4">
+  <div class="w-full max-w-[400px] bg-[#041014] border-2 border-[#2B4B56] rounded-[32px] shadow-2xl overflow-hidden flex flex-col max-h-[860px]">
+    <!-- Phone Top Bar -->
+    <div class="px-5 pt-4 pb-3 bg-[#0F242B] border-b border-[#2B4B56] flex items-center justify-between">
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-[#6BC7DA] font-bold">Angler Command &middot; Phone</div>
+        <h1 id="mTripName" class="text-sm font-bold text-white truncate max-w-[240px]">Waiting for trip sync&hellip;</h1>
+      </div>
+      <span id="mSyncBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#10B981]/20 border border-[#10B981]/50 text-[#6EE7B7]">Live Sync</span>
+    </div>
+
+    <!-- Scrollable Phone Body -->
+    <div class="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+      <!-- Conditions & Bite Windows -->
+      <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-[#6BC7DA]">Target Conditions</span>
+          <span id="mCoords" class="text-[10px] font-mono text-[#9AB4BD]"></span>
+        </div>
+        <div id="mWeather" class="text-[#E4F0F3]">Loading live conditions&hellip;</div>
+        <div id="mBiteWindows" class="pt-1.5 border-t border-[#2B4B56]/70 space-y-1 text-[11px]"></div>
+      </div>
+
+      <!-- Turn-by-Turn GPS (Fishing Spots vs Optional Tackle Shops) -->
+      <div id="mRouteBox" class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2"></div>
+
+      <!-- Pinned Spots & Tackle Shops -->
+      <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
+        <div class="font-bold text-white">Synced Pins (<span id="mSpotCount">0</span>)</div>
+        <div id="mSpots" class="space-y-1.5"></div>
+      </div>
+
+      <!-- Packed Baits & Lures -->
+      <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
+        <div class="font-bold text-white">Packed Baits &amp; Lures (<span id="mBaitCount">0</span>)</div>
+        <div id="mBaits" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <!-- Before You Head Out -->
+      <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-1.5">
+        <div class="font-bold text-white">Before You Head Out</div>
+        <div id="mEssentials" class="space-y-1 text-[11px]"></div>
+      </div>
+
+      <!-- Test Deep Link Decoder -->
+      <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
+        <div class="text-[11px] font-bold text-[#9AB4BD]">Deep Link Receiver (anglercommand://)</div>
+        <div class="flex gap-1.5">
+          <input id="mLinkInput" type="text" placeholder="Paste anglercommand://trip?data=..." class="flex-1 bg-[#041014] border border-[#2B4B56] rounded-lg px-2 py-1 text-[11px] text-white placeholder-[#9AB4BD]" />
+          <button id="mLoadBtn" class="px-2.5 py-1 rounded-lg bg-[#6BC7DA] text-[#032D36] text-[11px] font-semibold">Load</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function decodeTripParam(raw) {
+      if (!raw) return null;
+      let b64 = raw.trim();
+      const idx = b64.indexOf('data=');
+      if (idx !== -1) b64 = b64.slice(idx + 5);
+      b64 = b64.replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      try {
+        const json = decodeURIComponent(escape(atob(b64)));
+        return JSON.parse(json);
+      } catch {
+        return null;
+      }
+    }
+
+    function degToCompass(deg) {
+      if (deg == null || Number.isNaN(deg)) return '';
+      const dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+      return dirs[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+    }
+    function fmtClock(mins) {
+      const m = ((Math.round(mins) % 1440) + 1440) % 1440;
+      const h24 = Math.floor(m / 60), mm = String(m % 60).padStart(2, '0');
+      return `${h24 % 12 || 12}:${mm} ${h24 >= 12 ? 'PM' : 'AM'}`;
+    }
+    function isoToMins(iso) {
+      const [h, m] = ((iso || '').split('T')[1] || '00:00').split(':').map(Number);
+      return (h || 0) * 60 + (m || 0);
+    }
+
+    async function loadMobileWeather(lat, lon) {
+      const wxEl = document.getElementById('mWeather');
+      const bwEl = document.getElementById('mBiteWindows');
+      if (lat == null || lon == null) { wxEl.textContent = 'No target coordinates.'; return; }
+      try {
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,cloud_cover,wind_speed_10m,wind_direction_10m,surface_pressure&hourly=surface_pressure&daily=sunrise,sunset&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=1`);
+        const d = await res.json();
+        const c = d.current;
+        const dir = degToCompass(c.wind_direction_10m);
+        wxEl.textContent = `${Math.round(c.temperature_2m)}°F • ${c.cloud_cover}% clouds • Wind ${Math.round(c.wind_speed_10m)} mph${dir ? ' ' + dir : ''} • ${(c.surface_pressure * 0.02953).toFixed(2)} inHg`;
+        if (d.daily?.sunrise?.[0] && d.daily?.sunset?.[0]) {
+          const sr = isoToMins(d.daily.sunrise[0]), ss = isoToMins(d.daily.sunset[0]);
+          const dawnStart = sr - 30, dawnEnd = sr + 90;
+          const duskStart = ss - 90, duskEnd = ss + 30;
+          const noonMid = Math.round((sr + ss) / 2);
+          const minorDayStart = noonMid - 45, minorDayEnd = noonMid + 45;
+          const minorNightStart = ((noonMid + 720) % 1440) - 45, minorNightEnd = ((noonMid + 720) % 1440) + 45;
+          const localNow = new Date(Date.now() + (d.utc_offset_seconds || 0) * 1000);
+          const nowMin = localNow.getUTCHours() * 60 + localNow.getUTCMinutes();
+          const inDawn = nowMin >= dawnStart && nowMin <= dawnEnd;
+          const inDusk = nowMin >= duskStart && nowMin <= duskEnd;
+          const inMinor = (nowMin >= minorDayStart && nowMin <= minorDayEnd) || (nowMin >= minorNightStart && nowMin <= minorNightEnd);
+          const badge = (inDawn || inDusk) ? 'Active Major Bite' : inMinor ? 'Active Minor Bite' : (nowMin < dawnStart ? `Next Major: ${fmtClock(dawnStart)}` : nowMin < duskStart ? `Next Major: ${fmtClock(duskStart)}` : `Next Major: Dawn ${fmtClock(dawnStart)}`);
+          bwEl.innerHTML = `
+            <div><span class="px-1.5 py-0.5 rounded bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA] font-semibold text-[10px]">${badge}</span></div>
+            <div class="text-[10px] text-[#9AB4BD]"><b class="text-[#6BC7DA]">Major Bite Windows:</b> <b class="text-white">${fmtClock(dawnStart)}–${fmtClock(dawnEnd)}</b> &bull; <b class="text-white">${fmtClock(duskStart)}–${fmtClock(duskEnd)}</b></div>
+            <div class="text-[10px] text-[#9AB4BD]"><b class="text-[#9AB4BD]">Minor Bite Windows:</b> <b class="text-white">${fmtClock(minorDayStart)}–${fmtClock(minorDayEnd)}</b> &bull; <b class="text-white">${fmtClock(minorNightStart)}–${fmtClock(minorNightEnd)}</b></div>
+          `;
+        }
+      } catch {
+        wxEl.textContent = 'Could not load live weather.';
+      }
+    }
+
+    function buildRouteUrl(spots) {
+      if (!spots.length) return '';
+      if (spots.length === 1) return `https://www.google.com/maps/dir/?api=1&destination=${spots[0].lat},${spots[0].lon}&travelmode=driving`;
+      const o = `${spots[0].lat},${spots[0].lon}`, d = `${spots[spots.length - 1].lat},${spots[spots.length - 1].lon}`;
+      const m = spots.slice(1, -1).map(s => `${s.lat},${s.lon}`).join('|');
+      return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(o)}&destination=${encodeURIComponent(d)}${m ? `&waypoints=${encodeURIComponent(m)}` : ''}&travelmode=driving`;
+    }
+
+    function renderTrip(trip, sourceLabel) {
+      if (!trip) return;
+      document.getElementById('mTripName').textContent = trip.tripName || 'Morning Trip';
+      document.getElementById('mSyncBadge').textContent = sourceLabel;
+      document.getElementById('mCoords').textContent = (trip.targetLat != null && trip.targetLon != null) ? `${(+trip.targetLat).toFixed(4)}, ${(+trip.targetLon).toFixed(4)}` : '';
+      loadMobileWeather(trip.targetLat, trip.targetLon);
+
+      const spots = Array.isArray(trip.spots) ? trip.spots : [];
+      const fishSpots = spots.filter(s => s.category !== 'Tackle Shop');
+      const shopSpots = spots.filter(s => s.category === 'Tackle Shop');
+
+      const routeBox = document.getElementById('mRouteBox');
+      let rHtml = `<div class="flex items-center justify-between"><span class="font-bold text-white">Turn-by-Turn GPS (Fishing Spots)</span><span class="text-[10px] text-[#6BC7DA]">${fishSpots.length} spot${fishSpots.length === 1 ? '' : 's'}</span></div>`;
+      if (!fishSpots.length) {
+        rHtml += `<div class="text-[#9AB4BD]">No fishing spots pinned yet.</div>`;
+      } else if (fishSpots.length === 1) {
+        rHtml += `<a href="${buildRouteUrl(fishSpots)}" target="_blank" rel="noopener" class="block w-full text-center py-2 rounded-lg bg-[#D96B27] text-white font-semibold">Navigate to [${fishSpots[0].category}] ${fishSpots[0].name}</a>`;
+      } else {
+        rHtml += `<a href="${buildRouteUrl(fishSpots)}" target="_blank" rel="noopener" class="block w-full text-center py-2 rounded-lg bg-[#D96B27] text-white font-semibold">Open ${fishSpots.length}-Stop Fishing Route in Maps</a>`;
+        rHtml += fishSpots.slice(0, -1).map((from, i) => {
+          const to = fishSpots[i + 1];
+          const url = `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lon}&destination=${to.lat},${to.lon}&travelmode=driving`;
+          return `<a href="${url}" target="_blank" rel="noopener" class="flex items-center justify-between px-2 py-1 rounded bg-[#0F242B] border border-[#2B4B56] text-[11px]"><span class="truncate">${i + 1}. ${from.name} &rarr; ${to.name}</span><span class="text-[#6BC7DA] font-semibold">Go &rarr;</span></a>`;
+        }).join('');
+      }
+      if (shopSpots.length) {
+        rHtml += `<div class="pt-1.5 border-t border-[#2B4B56]/70 space-y-1"><div class="text-[10px] text-[#9AB4BD]">Optional Tackle Shop Stops:</div>` +
+          shopSpots.map(s => `<a href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}&travelmode=driving" target="_blank" rel="noopener" class="flex items-center justify-between px-2 py-1 rounded bg-[#0F242B] border border-[#2B4B56] text-[11px]"><span class="truncate text-[#D96B27]">[Tackle Shop] <span class="text-white">${s.name}</span></span><span class="text-[#D96B27] font-semibold">Directions &rarr;</span></a>`).join('') +
+          `</div>`;
+      }
+      routeBox.innerHTML = rHtml;
+
+      document.getElementById('mSpotCount').textContent = spots.length;
+      document.getElementById('mSpots').innerHTML = spots.length ? spots.map(s => `
+        <div class="rounded-lg bg-[#0F242B] border border-[#2B4B56] px-2.5 py-1.5">
+          <div class="font-semibold text-white"><span class="${s.category === 'Tackle Shop' ? 'text-[#D96B27]' : 'text-[#6BC7DA]'}">[${s.category}]</span> ${s.name}</div>
+          ${s.notes ? `<div class="text-[10px] text-[#9AB4BD]">${s.notes}</div>` : ''}
+        </div>
+      `).join('') : '<div class="text-[#9AB4BD]">No pinned spots yet.</div>';
+
+      const baits = Array.isArray(trip.baits) ? trip.baits : [];
+      document.getElementById('mBaitCount').textContent = baits.length;
+      document.getElementById('mBaits').innerHTML = baits.length ? baits.map(b => `<span class="px-2 py-0.5 rounded-full bg-[#0F242B] border border-[#2B4B56] text-[11px]">${b}</span>`).join('') : '<span class="text-[#9AB4BD]">None packed.</span>';
+
+      const ess = [
+        ['Weather-appropriate gear', !!trip.weatherGearPacked],
+        ['Hydration', !!trip.hydrationPacked],
+        ['Food', !!trip.foodPacked]
+      ];
+      document.getElementById('mEssentials').innerHTML = ess.map(([lbl, ok]) => `
+        <div class="flex items-center justify-between">
+          <span class="text-[#E4F0F3]">${lbl}</span>
+          <span class="${ok ? 'text-[#6EE7B7] font-semibold' : 'text-[#9AB4BD]'}">${ok ? '&#10003; Yes' : 'Not checked'}</span>
+        </div>
+      `).join('');
+    }
+
+    function loadInitial() {
+      const params = new URLSearchParams(location.search);
+      const dataParam = params.get('data');
+      if (dataParam) {
+        const parsed = decodeTripParam(dataParam);
+        if (parsed) { renderTrip(parsed, 'Synced via Deep Link'); return; }
+      }
+      try {
+        const pushed = JSON.parse(localStorage.getItem('ac_pushed_trip_v1') || 'null');
+        if (pushed) { renderTrip(pushed, 'Synced from Desktop'); return; }
+        const active = JSON.parse(localStorage.getItem('ac_active_trip_v1') || 'null');
+        if (active) { renderTrip(active, 'Live Auto-Save'); return; }
+      } catch {}
+    }
+
+    document.getElementById('mLoadBtn').addEventListener('click', () => {
+      const parsed = decodeTripParam(document.getElementById('mLinkInput').value);
+      if (parsed) renderTrip(parsed, 'Decoded Deep Link');
+    });
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'ac_pushed_trip_v1' || e.key === 'ac_active_trip_v1') loadInitial();
+    });
+    loadInitial();
+  </script>
+</body>
+</html>
