@@ -334,6 +334,19 @@
       return false;
     }
 
+    const PARK_COMPLEX_ALIASES = [
+      { complexName: 'FDR Park — The Lakes', pattern: /^(pattison\s+lagoon|north\s+meadow\s+lake|south\s+meadow\s+lake|half\s+moon\s+lagoon)$/i, maxDistMi: 2.5 },
+    ];
+
+    function normalizeWaterName(rawName, type) {
+      if (type === 'lake') {
+        for (const alias of PARK_COMPLEX_ALIASES) {
+          if (alias.pattern.test(rawName.trim())) return alias.complexName;
+        }
+      }
+      return rawName;
+    }
+
     function catOf(tags) {
       const n = (tags.name || '').toLowerCase();
       if (['private', 'no', 'customers', 'members'].includes(tags.access)) return 'private';
@@ -434,11 +447,12 @@
         const type = classifyWater(tags);
         const cat = catOf(tags);
         if (cat === 'basin' || cat === 'canal') continue;
-        const k = `${type}|${tags.name}`;
+        const displayName = normalizeWaterName(tags.name, type);
+        const k = `${type}|${displayName}`;
         const d = distMiles(lat, lon, c.lat, c.lon);
         const g = groups.get(k);
         if (g && cat === 'private') g.cat = 'private';
-        if (!g) groups.set(k, { name: tags.name, type, cat, center: [c.lat, c.lon], nearest: [c.lat, c.lon], miles: d, layer: null });
+        if (!g) groups.set(k, { name: displayName, type, cat, center: [c.lat, c.lon], nearest: [c.lat, c.lon], miles: d, layer: null });
         else if (d < g.miles) { g.nearest = [c.lat, c.lon]; g.miles = d; }
       }
       localWaters = [...groups.values()].sort((a, b) => a.miles - b.miles);
@@ -477,7 +491,8 @@
         const tags = el.tags || {};
         if (!tags.name) continue;
         const type = classifyWater(tags);
-        const k = `${type}|${tags.name}`;
+        const displayName = normalizeWaterName(tags.name, type);
+        const k = `${type}|${displayName}`;
         if (!shapes.has(k)) shapes.set(k, { lines: [], polys: [] });
         const sh = shapes.get(k);
         const parts = [];
