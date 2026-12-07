@@ -65,6 +65,7 @@
     <!-- Screen 2: Main App - Structure Map -->
     <div id="screen-map" class="hidden flex-1 flex flex-col overflow-hidden text-xs">
       <div class="px-3 py-2 bg-[#08171C] border-b border-[#2B4B56] flex items-center gap-1.5 overflow-x-auto shrink-0">
+        <button onclick="switchTab('plan')" class="shrink-0 px-2.5 py-1 rounded-full bg-[#6BC7DA] text-[#032D36] text-[10px] font-bold">Plan / Search</button>
         <button onclick="switchTab('trip')" class="shrink-0 px-2.5 py-1 rounded-full bg-[#D96B27] text-white text-[10px] font-semibold">Active Trip</button>
         <button onclick="switchTab('log')" class="shrink-0 px-2.5 py-1 rounded-full bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA] text-[10px] font-semibold">+ Log Catch</button>
         <button onclick="switchTab('tackle')" class="shrink-0 px-2.5 py-1 rounded-full bg-[#0F242B] border border-[#2B4B56] text-[#E4F0F3] text-[10px]">Tackle Box</button>
@@ -122,11 +123,24 @@
       </div>
     </div>
 
+    <!-- Screen 6: Main App - Mobile Trip Planner -->
+    <div id="screen-plan" class="hidden flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+      <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
+        <div class="font-bold text-[#6BC7DA]">Where do you want to fish next?</div>
+        <div class="flex gap-1.5">
+          <input id="planSearchInput" type="text" placeholder="City, lake, or river (e.g., Houston, TX)" class="flex-1 bg-[#041014] border border-[#2B4B56] rounded-lg px-2.5 py-1.5 text-white placeholder-[#9AB4BD]" />
+          <button id="planSearchBtn" onclick="searchMobilePlace()" class="px-3 py-1.5 rounded-lg bg-[#6BC7DA] text-[#032D36] font-bold">Go</button>
+        </div>
+        <div id="planStatus" class="text-[11px] text-[#9AB4BD]">Enter a city or water body to pull local waters &amp; conditions.</div>
+      </div>
+      <div id="planWatersList" class="space-y-2"></div>
+    </div>
+
     <!-- Phone Bottom Navigation Bar -->
     <div class="grid grid-cols-5 bg-[#0F242B] border-t border-[#2B4B56] shrink-0 text-[10px]">
       <button id="nav-map" onclick="switchTab('map')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold"><span>Map</span></button>
+      <button id="nav-plan" onclick="switchTab('plan')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold"><span>Plan</span></button>
       <button id="nav-log" onclick="switchTab('log')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold"><span>Log</span></button>
-      <button id="nav-fishid" onclick="switchTab('fishid')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold"><span>Fish ID</span></button>
       <button id="nav-tackle" onclick="switchTab('tackle')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold"><span>Tackle</span></button>
       <button id="nav-trip" onclick="switchTab('trip')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#6BC7DA] font-bold"><span>Trip</span></button>
     </div>
@@ -146,7 +160,7 @@
     function switchTab(tab, fromPop = false) {
       if (activeTab !== tab) lastTab = activeTab;
       activeTab = tab;
-      ['trip', 'map', 'log', 'tackle', 'fishid'].forEach(t => {
+      ['trip', 'map', 'plan', 'log', 'tackle', 'fishid'].forEach(t => {
         document.getElementById(`screen-${t}`).classList.toggle('hidden', t !== tab);
         const nb = document.getElementById(`nav-${t}`);
         if (nb) nb.className = t === tab
@@ -160,13 +174,75 @@
         sub.textContent = 'Angler Command · Main App';
       } else {
         backBtn.classList.remove('hidden');
-        sub.textContent = tab === 'trip' ? 'Angler Command · Synced Trip' : 'Angler Command · Main App';
+        sub.textContent = tab === 'trip' ? 'Angler Command · Synced Trip' : tab === 'plan' ? 'Angler Command · Mobile Planner' : 'Angler Command · Main App';
       }
       if (!fromPop && history.state?.tab !== tab) {
         try { history.pushState({ tab }, '', `#${tab}`); } catch {}
       }
       if (tab === 'map') renderPhoneMap();
     }
+
+    let planFoundWaters = [];
+    async function searchMobilePlace() {
+      const q = (document.getElementById('planSearchInput').value || '').trim();
+      if (!q) return;
+      const st = document.getElementById('planStatus');
+      const list = document.getElementById('planWatersList');
+      st.textContent = `Searching "${q}"…`;
+      list.innerHTML = '';
+      let place = null;
+      try {
+        const n = await (await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&limit=1`)).json();
+        if (n[0]) place = { lat: +n[0].lat, lon: +n[0].lon, name: n[0].name || q.split(',')[0] };
+      } catch {}
+      if (!place) {
+        try {
+          const d = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.split(',')[0])}&count=1`)).json();
+          if (d.results?.[0]) place = { lat: d.results[0].latitude, lon: d.results[0].longitude, name: d.results[0].name };
+        } catch {}
+      }
+      if (!place) { st.textContent = `Could not find "${q}".`; return; }
+      st.textContent = `Loading waters near ${place.name}…`;
+      try {
+        const ovQ = `[out:json][timeout:20];(nwr["natural"="water"](around:12000,${place.lat},${place.lon});nwr["waterway"~"^(river|stream|bayou)$"](around:12000,${place.lat},${place.lon}););out center tags 60;`;
+        const ov = await (await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(ovQ) })).json();
+        const seen = new Set();
+        planFoundWaters = (ov.elements || []).map(e => {
+          const t = e.tags || {}, c = e.center || { lat: e.lat, lon: e.lon };
+          if (!t.name || c.lat == null) return null;
+          if (/fountain|reflecting|wastewater|sewage|detention|retention|drain|ditch/i.test(`${t.water || ''} ${t.name}`)) return null;
+          if (seen.has(t.name)) return null;
+          seen.add(t.name);
+          return { name: t.name, lat: c.lat, lon: c.lon, cat: t.waterway ? 'River / Bayou' : 'Lake / Pond' };
+        }).filter(Boolean).slice(0, 20);
+        st.textContent = planFoundWaters.length ? `${planFoundWaters.length} waters near ${place.name}. Tap to set as your trip:` : `No named waters found near ${place.name}.`;
+        list.innerHTML = planFoundWaters.map((w, i) => `
+          <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-bold text-white truncate">${w.name}</div>
+              <div class="text-[10px] text-[#9AB4BD]">${w.cat}</div>
+            </div>
+            <button onclick="selectMobileWater(${i})" class="shrink-0 px-2.5 py-1 rounded-lg bg-[#6BC7DA] text-[#032D36] font-bold text-[11px]">Set Trip</button>
+          </div>
+        `).join('');
+      } catch {
+        st.textContent = `Loaded ${place.name}. Could not fetch waters right now.`;
+      }
+    }
+    window.selectMobileWater = (i) => {
+      const w = planFoundWaters[i];
+      if (!w) return;
+      const nextTrip = {
+        ...(currentTrip || {}),
+        tripName: `${w.name} Trip`,
+        targetLat: w.lat,
+        targetLon: w.lon,
+        spots: [{ category: 'Spot', name: w.name, notes: w.cat, lat: w.lat, lon: w.lon }, ...(currentTrip?.spots || []).filter(s => s.name !== w.name)]
+      };
+      renderTrip(nextTrip, 'Updated on Phone');
+      switchTab('trip');
+    };
+    document.getElementById('planSearchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchMobilePlace(); });
 
     function renderPhoneMap() {
       const lat = currentTrip?.targetLat ?? 39.9056;
