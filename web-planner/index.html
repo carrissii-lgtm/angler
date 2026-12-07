@@ -906,7 +906,7 @@
         .split(/[•·]/)
         .flatMap(seg => seg.split(/\s+or\s+/i))
         .map(s => s.trim())
-        .filter(Boolean);
+        .filter(s => s && !(/\b\d+(?:[–-]\d+)?\s*lb\b/i.test(s) || /\b(fluoro|fluorocarbon|braid|mono|monofilament|copolymer|line)\b/i.test(s)));
     }
 
     window.renderLures = function () {
