@@ -1,0 +1,76 @@
+{
+ "note": "Independent Houston-area bait & tackle shops missing from OpenStreetMap. Verified from public listings; coordinates from the US Census geocoder. Re-check yearly.",
+ "verifiedOn": "2026-12-04",
+ "shops": [
+  {
+   "name": "Bayou City Angler",
+   "address": "8933 Katy Fwy, Houston, TX 77024",
+   "phone": "+1 832-831-3104",
+   "lat": 29.7839,
+   "lon": -95.50902,
+   "hours": "",
+   "sells": "Lures, flies, inshore/offshore/fly gear; reel repair",
+   "source": "https://baitivo.com/bait-shops/texas/houston/bayou-city-angler/"
+  },
+  {
+   "name": "Fishing Tackle Unlimited (Katy Fwy)",
+   "address": "10303 Katy Fwy, Houston, TX 77024",
+   "phone": "+1 713-827-7762",
+   "lat": 29.7839,
+   "lon": -95.55063,
+   "hours": "Mon–Sat 9 AM–7 PM, Sun closed",
+   "sells": "Tackle and live bait",
+   "source": "https://baitivo.com/bait-shops/texas/houston/fishing-tackle-unlimited-2/"
+  },
+  {
+   "name": "Fishing Tackle Unlimited (Gulf Fwy)",
+   "address": "12800 Gulf Fwy, Houston, TX 77034",
+   "phone": "+1 281-481-6838",
+   "lat": 29.61383,
+   "lon": -95.21415,
+   "hours": "",
+   "sells": "Tackle and lures",
+   "source": "https://baitivo.com/bait-shops/texas/houston/fishing-tackle-unlimited/"
+  },
+  {
+   "name": "KOBO Advanced Fishing Tackle",
+   "address": "7055 Old Katy Rd C12, Houston, TX 77024",
+   "phone": "+1 833-377-1896",
+   "lat": 29.78343,
+   "lon": -95.44667,
+   "hours": "",
+   "sells": "Fishing tackle",
+   "source": "https://baitivo.com/bait-shops/texas/houston/kobo-advanced-fishing-tackle/"
+  },
+  {
+   "name": "D.A. Custom Rods",
+   "address": "3610 Orange Grove Dr, Houston, TX 77039",
+   "phone": "+1 713-815-5554",
+   "lat": 29.8947,
+   "lon": -95.33675,
+   "hours": "",
+   "sells": "Custom rod builds",
+   "source": "https://baitivo.com/bait-shops/texas/houston/d-a-custom-rods/"
+  },
+  {
+   "name": "Jen & David's Bait Shop",
+   "address": "14407 Fauna Woods Ct, Houston, TX 77044",
+   "phone": "+1 281-741-0850",
+   "lat": 29.86363,
+   "lon": -95.17644,
+   "hours": "",
+   "sells": "Live shrimp, minnows, nightcrawlers",
+   "source": "https://baitivo.com/bait-shops/texas/houston/jen-david-s-bait-shop/"
+  },
+  {
+   "name": "Sam's Bait House",
+   "address": "9205 Pineland Rd, Houston, TX 77044",
+   "phone": "",
+   "lat": 29.8584,
+   "lon": -95.17513,
+   "hours": "",
+   "sells": "Bait and tackle",
+   "source": "https://www.mapquest.com/us/texas/sams-bait-house-432633227"
+  }
+ ]
+}

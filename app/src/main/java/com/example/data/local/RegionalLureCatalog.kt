@@ -1,7 +1,7 @@
 package com.example.data.local
 
 /**
- * Local offline catalog of the Top 50 proven Texas Coastal Saltwater & Freshwater lures.
+ * Local offline catalog of the Top 50 proven Texas Coastal Saltwater & Freshwater lures (+10 freshwater bait rigs, fw_26–fw_35).
  * Every entry maps explicitly to a verified studio visual key (R.drawable.lure_*) so no lure
  * ever falls back to a mismatched or cartoon icon.
  */
@@ -19,6 +19,9 @@ data class RegionalLureEntry(
   val bestColorsStained: String,
   val howToFish: String,
   val rigSpec: String,
+  // Target fish groups: bass, crappie, panfish, catfish, gar, rough, drum, temperate, trout.
+  // Shared with the desktop trip planner (web-planner reads this file directly).
+  val species: List<String> = emptyList(),
 )
 
 object RegionalLureCatalog {
@@ -369,6 +372,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Chartreuse/White, Black/Blue, Green Pumpkin",
         howToFish = "Steady retrieve ticking grass tops and mud-line transitions; rip free when hung.",
         rigSpec = "20 lb braid + 20 lb fluoro",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "sw_24",
@@ -384,6 +388,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Red Craw, Chartreuse/Gold",
         howToFish = "Yo-yo or burn across flats and submerged grass beds to trigger reaction strikes.",
         rigSpec = "15 lb fluorocarbon or 20 lb braid",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "sw_25",
@@ -416,6 +421,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Black/Blue Flake, Junebug",
         howToFish = "Skip under docks and timber; let fall on slack line and twitch twice before lifting.",
         rigSpec = "1/0 wacky hook or 3/0 EWG • 10–12 lb fluoro",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_02",
@@ -431,6 +437,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Chartreuse/White with Gold/Nickel Blades",
         howToFish = "Burn along wind-blown banks, riprap, and shallow laydowns.",
         rigSpec = "15 lb fluorocarbon • Medium-Heavy rod",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_03",
@@ -446,6 +453,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Chartreuse Black Back, Chili Craw",
         howToFish = "Deflect off rocks, stumps, and seawalls; pause briefly right after deflection.",
         rigSpec = "12 lb fluorocarbon • Moderate cranking rod",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_04",
@@ -461,6 +469,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Black/Blue, Green Pumpkin Orange",
         howToFish = "Drag slowly across offshore rock piles, points, and channel ledges maintaining bottom contact.",
         rigSpec = "15–17 lb fluorocarbon • Heavy rod",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_05",
@@ -476,6 +485,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Black, White/Chartreuse Belly",
         howToFish = "Walk across lily pads and matted grass; pause 2s in open pockets and wait 1s before hookset.",
         rigSpec = "50–65 lb braid • Heavy frog rod",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_06",
@@ -491,6 +501,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Mat Shad, Table Rock SP",
         howToFish = "Twitch-twitch-pause 4–8s over 6–12 ft staging points during post-front or cold water.",
         rigSpec = "10 lb fluorocarbon • Medium rod",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_07",
@@ -506,6 +517,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Black/Blue, PB&J",
         howToFish = "Cast to rocky banks and pressured flats; drag slowly and deadstick 5s.",
         rigSpec = "10 lb braid + 8 lb fluoro leader",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_08",
@@ -521,6 +533,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Junebug, Red Bug, Black",
         howToFish = "Pitch into flooded brush, laydowns, and dock pilings; hop 6\" at a time.",
         rigSpec = "3/0 EWG hook + 3/16 oz tungsten • 15 lb fluoro",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_09",
@@ -536,6 +549,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Margarita Mutilator, Oxblood",
         howToFish = "Drop vertically to sonar arches or deep points; shake rod tip gently in place.",
         rigSpec = "10 lb braid + 8 lb fluoro • #1 drop-shot hook",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_10",
@@ -551,6 +565,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Black/Blue, Bream, Chartreuse/White",
         howToFish = "Steady swim through reeds, grass lines, and boat docks with subtle rod-tip shakes.",
         rigSpec = "30–40 lb braid or 15 lb fluoro",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_11",
@@ -566,6 +581,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Chartreuse Blue Back, Citrus Shad",
         howToFish = "Long-cast across offshore ledges; grind steadily so the bill kicks bottom.",
         rigSpec = "12 lb fluorocarbon • 7'6\" cranking rod",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_12",
@@ -581,6 +597,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Black/Blue, Alabama Craw",
         howToFish = "Flip quietly into timber pockets, docks, and laydowns; hop twice and re-pitch.",
         rigSpec = "17–20 lb fluorocarbon • Heavy rod",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_13",
@@ -596,6 +613,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Junebug, Black",
         howToFish = "Drag slowly across gravel points and seawalls; shake gently whenever you feel rock.",
         rigSpec = "10 lb braid + 8–10 lb fluoro",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_14",
@@ -611,6 +629,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Chartreuse/Chrome, Gold",
         howToFish = "Drop into suspended schools of bass/stripers on sonar; rip 2 ft up and let flutter on semi-slack line.",
         rigSpec = "15 lb fluorocarbon + quality swivel",
+        species = listOf("bass", "temperate"),
       ),
       RegionalLureEntry(
         id = "fw_15",
@@ -626,6 +645,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Loon (Black), Powder",
         howToFish = "Steady cast-and-wind parallel to banks, seawalls, and grass edges in low light.",
         rigSpec = "30–40 lb braid • Medium-Heavy rod",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_16",
@@ -641,6 +661,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Smokin Shad, Disco Violet",
         howToFish = "Twitch-twitch-glide erratically around shallow brush, shad spawns, and grass edges.",
         rigSpec = "4/0 EWG hook • 12 lb fluoro or mono",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_17",
@@ -656,6 +677,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Black/Blue, Hematoma",
         howToFish = "Drop straight through thick hydrilla/hyacinth mats; shake twice on bottom.",
         rigSpec = "65 lb braid + pegged 1 oz tungsten + 4/0 punch hook",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_18",
@@ -671,6 +693,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Junebug, Black/Blue",
         howToFish = "Sweep rod sideways along deep flats and secondary points to find hard bottom.",
         rigSpec = "17 lb main line + 24–36\" 12 lb fluoro leader",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_19",
@@ -686,6 +709,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Electric Chicken, Black/Chartreuse",
         howToFish = "Vertical jig slowly right above submerged brush piles and bridge pilings.",
         rigSpec = "1/16–1/8 oz jighead • 6 lb mono",
+        species = listOf("crappie", "panfish", "trout"),
       ),
       RegionalLureEntry(
         id = "fw_20",
@@ -701,6 +725,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Chartreuse/Gold, Bleeding Shad",
         howToFish = "Slow steady retrieve through creek arms for crappie, white bass, and perch.",
         rigSpec = "6–8 lb monofilament • Light spinning rod",
+        species = listOf("bass", "crappie", "temperate"),
       ),
       RegionalLureEntry(
         id = "fw_21",
@@ -716,6 +741,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Chartreuse, Firetiger, Gold",
         howToFish = "Cast upstream in rivers/creeks and retrieve just fast enough to keep the blade spinning.",
         rigSpec = "6 lb monofilament • Light spinning rod",
+        species = listOf("bass", "crappie", "panfish", "temperate", "trout"),
       ),
       RegionalLureEntry(
         id = "fw_22",
@@ -731,6 +757,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Gold, Chartreuse",
         howToFish = "Short 12\" lifts off deep bottom until you feel tight vibration, then follow back down.",
         rigSpec = "12 lb fluorocarbon • Medium rod",
+        species = listOf("bass", "temperate", "drum"),
       ),
       RegionalLureEntry(
         id = "fw_23",
@@ -746,6 +773,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Black/Gold Blade, Chartreuse/White",
         howToFish = "Retrieve just fast enough to keep the blade gurgling on top along shallow banks at dawn.",
         rigSpec = "30–40 lb braid • Medium-Heavy rod",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_24",
@@ -761,6 +789,7 @@ object RegionalLureCatalog {
         bestColorsStained = "Midnight Walker (Black), Rainforest Yellow",
         howToFish = "Chug and pause in open pockets along grass edges and overhangs when wind ripples surface.",
         rigSpec = "50 lb braid • Heavy rod",
+        species = listOf("bass"),
       ),
       RegionalLureEntry(
         id = "fw_25",
@@ -776,6 +805,184 @@ object RegionalLureCatalog {
         bestColorsStained = "Cut Shad / Punch Bait / Chicken Liver",
         howToFish = "Drift or anchor over creek channels and wind-blown coves; peg float keeps bait just off bottom.",
         rigSpec = "20 lb mono + 30 lb leader + 4/0 circle hook",
+        species = listOf("catfish", "gar", "rough", "drum"),
+      ),
+      RegionalLureEntry(
+        id = "fw_26",
+        name = "Punch Bait on #6 Treble (Dip-Bait Tube)",
+        category = "Bottom Catfish Dip Bait",
+        waterScope = "FRESHWATER",
+        targetDepth = "DEEP",
+        weedless = false,
+        clarityMatch = "MURKY",
+        visualKey = "POPPING_CORK",
+        sizeSpec = "#6 treble",
+        bestColorsClear = "Cheese / Blood Scent",
+        bestColorsStained = "Cheese / Blood Scent",
+        howToFish = "Bottom rig near drains, culverts and deeper bends; let it soak 10 minutes before moving.",
+        rigSpec = "1/2 oz egg sinker • 20 lb mono",
+        species = listOf("catfish"),
+      ),
+      RegionalLureEntry(
+        id = "fw_27",
+        name = "Red Wigglers / Crickets under a Bobber",
+        category = "Live Bait Bobber Rig",
+        waterScope = "FRESHWATER",
+        targetDepth = "SHALLOW",
+        weedless = false,
+        clarityMatch = "ALL",
+        visualKey = "POPPING_CORK",
+        sizeSpec = "#8 hook",
+        bestColorsClear = "Live Bait",
+        bestColorsStained = "Live Bait",
+        howToFish = "Set 2–4 ft deep beside docks, reeds and shade lines with a small split shot.",
+        rigSpec = "4–6 lb line • small bobber",
+        species = listOf("panfish", "rough"),
+      ),
+      RegionalLureEntry(
+        id = "fw_28",
+        name = "1/32 oz Beetle Spin",
+        category = "Micro Spinner",
+        waterScope = "FRESHWATER",
+        targetDepth = "SHALLOW",
+        weedless = false,
+        clarityMatch = "ALL",
+        visualKey = "SPINNERBAIT",
+        sizeSpec = "1/32 oz",
+        bestColorsClear = "Black/Yellow, White",
+        bestColorsStained = "Chartreuse, Black/Chartreuse",
+        howToFish = "Slow steady retrieve along banks and pads; bumps cover without snagging.",
+        rigSpec = "4–6 lb line • ultralight rod",
+        species = listOf("panfish", "crappie"),
+      ),
+      RegionalLureEntry(
+        id = "fw_29",
+        name = "Rope Lure (Frayed Nylon Gar Fly)",
+        category = "Gar Rope Lure",
+        waterScope = "FRESHWATER",
+        targetDepth = "SHALLOW",
+        weedless = false,
+        clarityMatch = "ALL",
+        visualKey = "JIG",
+        sizeSpec = "4–5\"",
+        bestColorsClear = "White, Red",
+        bestColorsStained = "White / Chartreuse",
+        howToFish = "Slow retrieve just under the surface past rolling gar; teeth tangle in the rope, no hookset.",
+        rigSpec = "20 lb mono • no hook",
+        species = listOf("gar"),
+      ),
+      RegionalLureEntry(
+        id = "fw_30",
+        name = "Cut Bait under a Float",
+        category = "Float Cut-Bait Rig",
+        waterScope = "FRESHWATER",
+        targetDepth = "SHALLOW",
+        weedless = false,
+        clarityMatch = "ALL",
+        visualKey = "POPPING_CORK",
+        sizeSpec = "1–2\" chunk",
+        bestColorsClear = "Fresh Cut Shad",
+        bestColorsStained = "Fresh Cut Shad",
+        howToFish = "Drift 2–3 ft under a float along slack-water edges; let the gar run before reeling.",
+        rigSpec = "Treble or circle hook • wire or 40 lb leader",
+        species = listOf("gar"),
+      ),
+      RegionalLureEntry(
+        id = "fw_31",
+        name = "Live Minnow under a Slip Float",
+        category = "Live Minnow Slip Float",
+        waterScope = "FRESHWATER",
+        targetDepth = "MID",
+        weedless = false,
+        clarityMatch = "ALL",
+        visualKey = "POPPING_CORK",
+        sizeSpec = "#4 light-wire hook",
+        bestColorsClear = "Live Shiner",
+        bestColorsStained = "Live Shiner",
+        howToFish = "Suspend 1–2 ft above brush piles and dock pilings; hold still, crappie bite up.",
+        rigSpec = "6 lb line • slip float",
+        species = listOf("crappie"),
+      ),
+      RegionalLureEntry(
+        id = "fw_32",
+        name = "Sweet Corn / Dough Ball",
+        category = "Bottom Dough Bait",
+        waterScope = "FRESHWATER",
+        targetDepth = "DEEP",
+        weedless = false,
+        clarityMatch = "ALL",
+        visualKey = "POPPING_CORK",
+        sizeSpec = "#8 hook",
+        bestColorsClear = "Plain or Vanilla",
+        bestColorsStained = "Plain or Vanilla",
+        howToFish = "Chum a few kernels and fish on the bottom with a light sinker; tilapia also hit bread balls.",
+        rigSpec = "8–10 lb line • small split shot",
+        species = listOf("rough"),
+      ),
+      RegionalLureEntry(
+        id = "fw_33",
+        name = "Cut Shad or Chicken Liver (Carolina Rig)",
+        category = "Bottom Cut-Bait Rig",
+        waterScope = "FRESHWATER",
+        targetDepth = "DEEP",
+        weedless = false,
+        clarityMatch = "ALL",
+        visualKey = "POPPING_CORK",
+        sizeSpec = "2/0 circle hook",
+        bestColorsClear = "Fresh Cut",
+        bestColorsStained = "Fresh Cut",
+        howToFish = "Cast to channel edges and let it sit; the circle hook sets itself, just reel tight.",
+        rigSpec = "1 oz slip sinker • 30 lb leader",
+        species = listOf("catfish"),
+      ),
+      RegionalLureEntry(
+        id = "fw_34",
+        name = "Nightcrawler or Crawfish Tail on Bottom",
+        category = "Bottom Live Bait",
+        waterScope = "FRESHWATER",
+        targetDepth = "DEEP",
+        weedless = false,
+        clarityMatch = "ALL",
+        visualKey = "POPPING_CORK",
+        sizeSpec = "#2 hook",
+        bestColorsClear = "Live / Fresh",
+        bestColorsStained = "Live / Fresh",
+        howToFish = "Drag slowly along hard bottom and channel breaks.",
+        rigSpec = "3/8 oz sinker • 12 lb line",
+        species = listOf("drum", "catfish"),
+      ),
+      RegionalLureEntry(
+        id = "fw_35",
+        name = "PowerBait on a Light Bottom Rig",
+        category = "Stocked Trout Dough Bait",
+        waterScope = "FRESHWATER",
+        targetDepth = "MID",
+        weedless = false,
+        clarityMatch = "ALL",
+        visualKey = "POPPING_CORK",
+        sizeSpec = "#10 treble",
+        bestColorsClear = "Rainbow, Chartreuse",
+        bestColorsStained = "Chartreuse, Orange",
+        howToFish = "Float the dough 12–18\" off bottom on a sliding sinker rig for winter stocked trout.",
+        rigSpec = "4 lb line • 1/8 oz sliding sinker",
+        species = listOf("trout"),
       ),
     )
+
+  /** Maps a fish name to the `species` tag used above. Mirrored by fishGroup() in web-planner/index.html. */
+  fun speciesGroup(name: String): String {
+    val n = name.lowercase()
+    return when {
+      Regex("white bass|striped bass|hybrid|yellow bass").containsMatchIn(n) -> "temperate"
+      "bass" in n -> "bass"
+      "crappie" in n -> "crappie"
+      Regex("bluegill|sunfish|warmouth|redear|longear|perch").containsMatchIn(n) -> "panfish"
+      Regex("catfish|bullhead").containsMatchIn(n) -> "catfish"
+      Regex("\\bgar\\b").containsMatchIn(n) -> "gar"
+      Regex("carp|buffalo|tilapia|goldfish").containsMatchIn(n) -> "rough"
+      "drum" in n -> "drum"
+      "trout" in n -> "trout"
+      else -> "bass"
+    }
+  }
 }
