@@ -56,6 +56,7 @@
       <div id="weatherBox" class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 text-xs space-y-1">
         <div class="font-bold text-[#6BC7DA]">Target Conditions</div>
         <div id="weatherText" class="text-[#9AB4BD]">Search a river/lake or click the map to load live wind, temp &amp; pressure.</div>
+        <div id="biteWindows" class="hidden pt-1.5 mt-1 border-t border-[#2B4B56]/70 text-[11px] space-y-1"></div>
       </div>
 
       <!-- Local Waters (above Baits & Lures so you pick the water + fish first) -->
@@ -171,16 +172,82 @@
       renderSpots();
     };
 
+    function fmtClock(mins) {
+      const m = ((Math.round(mins) % 1440) + 1440) % 1440;
+      const h24 = Math.floor(m / 60), mm = String(m % 60).padStart(2, '0');
+      const ap = h24 >= 12 ? 'PM' : 'AM';
+      const h12 = h24 % 12 || 12;
+      return `${h12}:${mm} ${ap}`;
+    }
+    function isoToMins(iso) {
+      const t = (iso || '').split('T')[1] || '00:00';
+      const [h, m] = t.split(':').map(Number);
+      return (h || 0) * 60 + (m || 0);
+    }
     async function loadWeather(lat, lon) {
       try {
-        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,cloud_cover,wind_speed_10m,surface_pressure&temperature_unit=fahrenheit&wind_speed_unit=mph`);
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,cloud_cover,wind_speed_10m,surface_pressure&hourly=surface_pressure&daily=sunrise,sunset&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=1`);
         const d = await res.json();
         const c = d.current;
         state.wx = { temp: c.temperature_2m, clouds: c.cloud_cover, wind: c.wind_speed_10m };
         if (window.renderLures) renderLures();
         document.getElementById('weatherText').textContent = `${Math.round(c.temperature_2m)}°F • ${c.cloud_cover}% clouds • Wind ${Math.round(c.wind_speed_10m)} mph • ${(c.surface_pressure * 0.02953).toFixed(2)} inHg`;
+
+        const bwEl = document.getElementById('biteWindows');
+        if (bwEl && d.daily?.sunrise?.[0] && d.daily?.sunset?.[0]) {
+          const offsetSec = d.utc_offset_seconds || 0;
+          const localNow = new Date(Date.now() + offsetSec * 1000);
+          const nowMin = localNow.getUTCHours() * 60 + localNow.getUTCMinutes();
+          const sr = isoToMins(d.daily.sunrise[0]);
+          const ss = isoToMins(d.daily.sunset[0]);
+          const dawnStart = sr - 30, dawnEnd = sr + 90;
+          const duskStart = ss - 90, duskEnd = ss + 30;
+
+          const curHour = localNow.getUTCHours();
+          const hPress = d.hourly?.surface_pressure || [];
+          const prevP = hPress[Math.max(0, curHour - 3)];
+          const pDiff = prevP != null ? c.surface_pressure - prevP : 0;
+          const pTrend = pDiff <= -1.0 ? 'Falling' : pDiff >= 1.0 ? 'Rising' : 'Steady';
+
+          const inDawn = nowMin >= dawnStart && nowMin <= dawnEnd;
+          const inDusk = nowMin >= duskStart && nowMin <= duskEnd;
+          let statusTxt = '';
+          let statusCls = '';
+          if (inDawn || inDusk) {
+            statusTxt = `Active Peak (${inDawn ? 'Dawn' : 'Dusk'})`;
+            statusCls = 'bg-[#10B981]/20 border-[#10B981]/50 text-[#6EE7B7]';
+          } else if (nowMin < dawnStart) {
+            statusTxt = `Next Peak: ${fmtClock(dawnStart)}`;
+            statusCls = 'bg-[#0F242B] border-[#2B4B56] text-[#6BC7DA]';
+          } else if (nowMin < duskStart) {
+            statusTxt = `Next Peak: ${fmtClock(duskStart)}`;
+            statusCls = 'bg-[#0F242B] border-[#2B4B56] text-[#FDBA74]';
+          } else {
+            statusTxt = `Next Peak: Dawn ${fmtClock(dawnStart)}`;
+            statusCls = 'bg-[#0F242B] border-[#2B4B56] text-[#9AB4BD]';
+          }
+
+          let score = 0;
+          if (inDawn || inDusk) score += 2;
+          if (pTrend === 'Falling') score += 2;
+          else if (pTrend === 'Steady') score += 1;
+          if (c.cloud_cover >= 40) score += 1;
+          if (c.wind_speed_10m >= 5 && c.wind_speed_10m <= 16) score += 1;
+          const rating = score >= 4 ? 'Prime' : score >= 2 ? 'Good' : 'Fair';
+
+          bwEl.classList.remove('hidden');
+          bwEl.innerHTML = `
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="px-1.5 py-0.5 rounded border text-[10px] font-semibold ${statusCls}">${statusTxt}</span>
+              <span class="text-[10px] text-[#9AB4BD]">Bite: <b class="text-white">${rating}</b> &middot; Pressure: <b class="${pTrend === 'Falling' ? 'text-[#6EE7B7]' : 'text-white'}">${pTrend}</b></span>
+            </div>
+            <div class="text-[10px] text-[#9AB4BD]">Dawn <b class="text-[#E4F0F3]">${fmtClock(dawnStart)}–${fmtClock(dawnEnd)}</b> &bull; Dusk <b class="text-[#E4F0F3]">${fmtClock(duskStart)}–${fmtClock(duskEnd)}</b></div>
+          `;
+        }
       } catch {
         document.getElementById('weatherText').textContent = 'Could not load live weather.';
+        const bwEl = document.getElementById('biteWindows');
+        if (bwEl) bwEl.classList.add('hidden');
       }
     }
 
@@ -573,7 +640,7 @@
 
     function recordBadge(w) {
       const bits = [];
-      if (w.fishReports) bits.push(`${w.fishReports} sighting${w.fishReports > 1 ? 's' : ''}`);
+      if (w.fishReports) bits.push(`${w.fishReports} catch${w.fishReports > 1 ? 'es' : ''}`);
       if (w.surveyRecords) bits.push(`${w.surveyRecords} survey record${w.surveyRecords > 1 ? 's' : ''}`);
       if (bits.length) return ` &middot; <span class="text-[#6BC7DA]">${bits.join(', ')}</span>`;
       if (w.hasFish === false) return w.isLarge ? ' &middot; <span class="text-[#D96B27]">large water, no records yet</span>' : ' &middot; no fish records';
@@ -823,6 +890,15 @@
       renderLures();
     };
 
+    function parseRigParts(rigSpec) {
+      if (!rigSpec) return [];
+      return rigSpec
+        .split(/[•·]/)
+        .flatMap(seg => seg.split(/\s+or\s+/i))
+        .map(s => s.trim())
+        .filter(Boolean);
+    }
+
     window.renderLures = function () {
       const el = document.getElementById('lureSuggest');
       if (!el) return;
@@ -837,6 +913,9 @@
         ${picks.map((p, i) => {
           const isOpen = expandedLureId === p.l.id;
           const isPacked = state.baits.includes(p.l.name);
+          const rigParts = parseRigParts(p.l.rigSpec);
+          const allItems = [p.l.name, ...rigParts];
+          const allPacked = allItems.every(item => state.baits.includes(item));
           const photo = lurePhotoUrl(p.l);
           return `
           <div onclick="toggleLureCard('${p.l.id}')" class="rounded-lg bg-[#08171C] border ${isOpen ? 'border-[#6BC7DA]' : 'border-[#2B4B56]'} p-2 mb-1.5 cursor-pointer hover:border-[#6BC7DA]/70 transition-colors">
@@ -855,6 +934,22 @@
                 <img src="${photo}" alt="${p.l.name}" class="w-full h-36 rounded-lg object-cover border border-[#2B4B56] bg-[#041014]" />
                 <div class="text-[10px] text-[#E4F0F3]">${p.l.howToFish}</div>
                 <div class="text-[10px] text-[#9AB4BD]"><b>Rig:</b> ${p.l.rigSpec}</div>
+                <div class="rounded-md bg-[#041014]/80 border border-[#2B4B56] p-2 space-y-1.5" onclick="event.stopPropagation()">
+                  <div class="flex items-center justify-between gap-1.5">
+                    <span class="text-[10px] font-semibold text-[#E4F0F3]">Add to Packing List</span>
+                    <div class="flex items-center gap-1.5">
+                      <button onclick="packLure('${p.l.id}')" class="text-[10px] font-semibold px-2 py-0.5 rounded ${isPacked ? 'bg-[#10B981]/20 border border-[#10B981]/50 text-[#6EE7B7]' : 'bg-[#0F242B] border border-[#2B4B56] text-[#E4F0F3] hover:border-[#6BC7DA]'}">${isPacked ? '&#10003; Lure Only' : '+ Pack Lure Only'}</button>
+                      <button onclick="packAllForLure('${p.l.id}')" class="text-[10px] font-semibold px-2 py-0.5 rounded ${allPacked ? 'bg-[#10B981]/20 border border-[#10B981]/50 text-[#6EE7B7]' : 'bg-[#6BC7DA] text-[#032D36] hover:bg-[#82d3e2]'}">${allPacked ? '&#10003; All Packed' : '+ Pack All'}</button>
+                    </div>
+                  </div>
+                  ${rigParts.length ? `
+                    <div class="flex flex-wrap gap-1 pt-0.5">
+                      ${rigParts.map((part, idx) => {
+                        const partPacked = state.baits.includes(part);
+                        return `<button onclick="packRigItem('${p.l.id}', ${idx})" class="text-[10px] px-2 py-0.5 rounded border transition-colors ${partPacked ? 'bg-[#10B981]/20 border-[#10B981]/50 text-[#6EE7B7]' : 'bg-[#0F242B] border-[#2B4B56] text-[#9AB4BD] hover:text-white hover:border-[#6BC7DA]'}">${partPacked ? '&#10003;' : '+'} ${part}</button>`;
+                      }).join('')}
+                    </div>` : ''}
+                </div>
                 <div class="flex flex-wrap gap-1 text-[9px]">
                   <span class="px-1.5 py-0.5 rounded bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA]">Depth: ${p.l.targetDepth}</span>
                   <span class="px-1.5 py-0.5 rounded bg-[#0F242B] border border-[#2B4B56] text-[#9AB4BD]">Clarity: ${p.l.clarityMatch}</span>
@@ -872,6 +967,35 @@
       const idx = state.baits.indexOf(l.name);
       if (idx === -1) state.baits.push(l.name);
       else state.baits.splice(idx, 1);
+      renderBaits();
+      renderLures();
+    };
+    window.packRigItem = (id, partIdx) => {
+      const l = LURE_CATALOG.find(x => x.id === id);
+      if (!l) return;
+      const item = parseRigParts(l.rigSpec)[partIdx];
+      if (!item) return;
+      const idx = state.baits.indexOf(item);
+      if (idx === -1) state.baits.push(item);
+      else state.baits.splice(idx, 1);
+      renderBaits();
+      renderLures();
+    };
+    window.packAllForLure = (id) => {
+      const l = LURE_CATALOG.find(x => x.id === id);
+      if (!l) return;
+      const all = [l.name, ...parseRigParts(l.rigSpec)];
+      const allPacked = all.every(item => state.baits.includes(item));
+      if (allPacked) {
+        all.forEach(item => {
+          const i = state.baits.indexOf(item);
+          if (i !== -1) state.baits.splice(i, 1);
+        });
+      } else {
+        all.forEach(item => {
+          if (!state.baits.includes(item)) state.baits.push(item);
+        });
+      }
       renderBaits();
       renderLures();
     };
@@ -953,11 +1077,11 @@
       else if (f.game.length || f.other.length) {
         const where = f.full ? (w.type === 'lake' ? 'on or around this water' : 'along this water inside your search circle') : (w.type === 'lake' ? 'on or around this water' : `within ${f.radiusKm} km of the closest point`);
         html += `<div class="text-[10px] text-[#9AB4BD] pb-1">Tap a fish to get the top 3 lures for it.</div>`;
-        html += `<div class="text-[10px] font-bold text-white pb-1">Reported here <span class="font-normal text-[#9AB4BD]">(iNaturalist sightings ${where})</span></div>`;
+        html += `<div class="text-[10px] font-bold text-white pb-1">Reported here <span class="font-normal text-[#9AB4BD]">(iNaturalist catches ${where})</span></div>`;
         html += f.game.map((x, i) => tapChip(`${x.name} &middot; ${x.count}`, x.name, i)).join('');
         if (f.other.length) html += `<div class="text-[10px] text-[#9AB4BD] pt-0.5 pb-0.5">Also seen:</div>` + f.other.map(x => chip(x.name, false)).join('');
       } else {
-        html += `<div class="text-[10px] text-[#9AB4BD] pb-1">No fish sightings logged here yet.</div>`;
+        html += `<div class="text-[10px] text-[#9AB4BD] pb-1">No fish catches logged here yet.</div>`;
       }
       if (!f.game || f.game.length < 2) {
         html += `<div class="text-[10px] font-bold text-white pt-1 pb-1">Typical for ${CAT_LABEL[w.cat].toLowerCase()}${inSETexas() ? ' in SE Texas' : ' (general guide)'} <span class="font-normal text-[#D96B27]">(not confirmed here)</span></div>`;
