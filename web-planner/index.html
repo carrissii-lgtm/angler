@@ -8,12 +8,22 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    html, body { height: 100%; }
+    body.sunlight-mode { background: #F1F5F9 !important; color: #0F172A !important; }
+    body.sunlight-mode header, body.sunlight-mode aside { background: #FFFFFF !important; border-color: #CBD5E1 !important; color: #0F172A !important; }
+    body.sunlight-mode .bg-\[\#08171C\], body.sunlight-mode .bg-\[\#0F242B\], body.sunlight-mode .bg-\[\#041014\] { background: #F8FAFC !important; border-color: #CBD5E1 !important; }
+    body.sunlight-mode .text-white { color: #0F172A !important; }
+    body.sunlight-mode .text-\[\#E4F0F3\] { color: #1E293B !important; }
+    body.sunlight-mode .text-\[\#9AB4BD\] { color: #475569 !important; }
+    body.sunlight-mode .text-\[\#6BC7DA\] { color: #0369A1 !important; }
+  </style>
 </head>
 <body class="bg-[#08171C] text-[#E4F0F3] antialiased h-screen flex flex-col overflow-hidden">
   <!-- Header -->
   <header class="border-b border-[#2B4B56] bg-[#0F242B] px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
     <div class="flex items-center gap-3">
-      <span class="h-8 w-8 rounded-lg bg-[#6BC7DA] text-[#032D36] font-black text-sm flex items-center justify-center">IQ</span>
+      <span class="h-8 w-8 rounded-lg bg-[#6BC7DA] text-[#032D36] font-black text-sm flex items-center justify-center">AC</span>
       <div>
         <div class="font-bold text-sm text-white">Angler Command Desktop Trip Planner</div>
         <div class="text-[11px] text-[#9AB4BD]">Research spots, tackle shops &amp; baits the night before — push straight to your phone</div>
@@ -25,6 +35,7 @@
       <datalist id="watersDatalist"></datalist>
       <button id="searchBtn" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-[#6BC7DA] text-[#032D36] hover:opacity-90">Go</button>
       <button id="locateBtn" title="Center the map on me" class="text-xs font-bold px-3.5 py-2 rounded-lg border border-[#6BC7DA] text-[#6BC7DA] hover:bg-[#6BC7DA] hover:text-[#032D36]">&#9673; Locate Me</button>
+      <button id="sunBtn" onclick="toggleDesktopSun()" title="Toggle High-Contrast Sunlight Mode" class="text-xs font-semibold px-2.5 py-2 rounded-lg border border-[#2B4B56] bg-[#08171C] text-[#FDBA74] hover:border-[#FDBA74]">&#9728; Sun</button>
       <button id="pushBtn" class="text-xs font-bold px-4 py-2 rounded-lg bg-[#D96B27] text-white hover:opacity-90">Push Trip to Phone</button>
     </div>
   </header>
@@ -34,6 +45,10 @@
     <!-- Map (8 cols) -->
     <div class="col-span-8 relative">
       <div id="map" class="w-full h-full"></div>
+      <div class="absolute top-3 right-14 z-[1000] flex rounded-full bg-[#041014]/85 backdrop-blur-md border border-[#2B4B56] p-0.5 text-[11px] font-semibold shadow-lg">
+        <button id="dLayerStreet" onclick="setDesktopLayer('street')" class="px-3 py-1 rounded-full bg-[#6BC7DA] text-[#032D36]">Street</button>
+        <button id="dLayerSat" onclick="setDesktopLayer('sat')" class="px-3 py-1 rounded-full text-[#9AB4BD] hover:text-white">Satellite</button>
+      </div>
       <button id="searchAreaBtn" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-[1000] text-xs font-bold px-4 py-2 rounded-full bg-[#D96B27] text-white shadow-lg hover:opacity-90">&#8635; Search this area</button>
       <div class="absolute bottom-4 left-4 z-[1000] bg-[#0F242B]/95 border border-[#2B4B56] rounded-xl px-3.5 py-2 text-xs flex items-center gap-3">
         <span class="text-[#9AB4BD]">Click map to drop:</span>
@@ -273,7 +288,15 @@
           const aw = localWaters.find(x => waterKey(x) === selectedWater);
           if (aw) drawWindOverlay(aw);
         }
-        document.getElementById('weatherText').textContent = `${Math.round(c.temperature_2m)}°F • ${c.cloud_cover}% clouds • Wind ${Math.round(c.wind_speed_10m)} mph${windDir ? ` ${windDir}` : ''} • ${(c.surface_pressure * 0.02953).toFixed(2)} inHg`;
+        const blowDeg = ((c.wind_direction_10m || 0) + 180) % 360;
+        document.getElementById('weatherText').innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div>${Math.round(c.temperature_2m)}&deg;F &bull; ${c.cloud_cover}% clouds &bull; Wind <b class="text-white">${Math.round(c.wind_speed_10m)} mph${windDir ? ` ${windDir}` : ''}</b> &bull; ${(c.surface_pressure * 0.02953).toFixed(2)} inHg</div>
+            <div class="shrink-0 w-8 h-8 rounded-full bg-[#041014] border border-[#2B4B56] flex items-center justify-center relative" title="Wind blowing ${windDir || ''}">
+              <span class="absolute top-0 text-[6px] font-bold text-[#9AB4BD]">N</span>
+              <svg class="w-4 h-4 text-[#FDBA74]" style="transform:rotate(${blowDeg}deg)" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l4.5 14-4.5-3-4.5 3L12 2z"/></svg>
+            </div>
+          </div>`;
 
         const bwEl = document.getElementById('biteWindows');
         if (bwEl && d.daily?.sunrise?.[0] && d.daily?.sunset?.[0]) {
@@ -326,11 +349,23 @@
           if (c.wind_speed_10m >= 5 && c.wind_speed_10m <= 16) score += 1;
           const rating = score >= 4 ? 'Prime' : score >= 2 ? 'Good' : 'Fair';
 
+          const pct = m => `${(Math.max(0, Math.min(1440, m)) / 1440 * 100).toFixed(1)}%`;
+          const wPct = (a, b) => `${(Math.max(20, b - a) / 1440 * 100).toFixed(1)}%`;
+          const pArrow = pTrend === 'Falling' ? '&#8595;' : pTrend === 'Rising' ? '&#8593;' : '&#8594;';
           bwEl.classList.remove('hidden');
           bwEl.innerHTML = `
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <span class="px-1.5 py-0.5 rounded border text-[10px] font-semibold ${statusCls}">${statusTxt}</span>
-              <span class="text-[10px] text-[#9AB4BD]">Bite: <b class="text-white">${rating}</b> &middot; Pressure: <b class="${pTrend === 'Falling' ? 'text-[#6EE7B7]' : 'text-white'}">${pTrend}</b></span>
+              <span class="text-[10px] text-[#9AB4BD]">Bite: <b class="text-white">${rating}</b> &middot; Pressure: <b class="${pTrend === 'Falling' ? 'text-[#6EE7B7]' : 'text-white'}">${pArrow} ${pTrend}</b></span>
+            </div>
+            <div class="space-y-0.5 pt-0.5">
+              <div class="relative h-2.5 rounded-full bg-[#041014] border border-[#2B4B56] overflow-hidden">
+                <div class="absolute top-0 bottom-0 bg-[#6BC7DA]/80 rounded-full" style="left:${pct(dawnStart)};width:${wPct(dawnStart, dawnEnd)}" title="Major Dawn"></div>
+                <div class="absolute top-0 bottom-0 bg-[#6BC7DA]/80 rounded-full" style="left:${pct(duskStart)};width:${wPct(duskStart, duskEnd)}" title="Major Dusk"></div>
+                <div class="absolute top-0 bottom-0 bg-[#6BC7DA]/30 rounded-full" style="left:${pct(minorDayStart)};width:${wPct(minorDayStart, minorDayEnd)}" title="Minor Midday"></div>
+                <div class="absolute top-0 bottom-0 w-1 bg-[#D96B27]" style="left:${pct(nowMin)}" title="Now"></div>
+              </div>
+              <div class="flex justify-between text-[9px] text-[#9AB4BD]"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
             </div>
             <div class="text-[10px] text-[#9AB4BD]"><b class="text-[#6BC7DA]">Major Bite Windows:</b> <b class="text-[#E4F0F3]">${fmtClock(dawnStart)}–${fmtClock(dawnEnd)}</b> &bull; <b class="text-[#E4F0F3]">${fmtClock(duskStart)}–${fmtClock(duskEnd)}</b></div>
             <div class="text-[10px] text-[#9AB4BD]"><b class="text-[#9AB4BD]">Minor Bite Windows:</b> <b class="text-[#E4F0F3]">${fmtClock(minorDayStart)}–${fmtClock(minorDayEnd)}</b> &bull; <b class="text-[#E4F0F3]">${fmtClock(minorNightStart)}–${fmtClock(minorNightEnd)}</b></div>
@@ -1113,7 +1148,7 @@
                 <img src="${photo}" alt="${p.l.name}" class="w-9 h-9 rounded object-cover border border-[#2B4B56] shrink-0 bg-[#041014]" />
                 <div class="min-w-0">
                   <div class="text-[11px] font-bold text-white truncate">${i + 1}. ${p.l.name}</div>
-                  <div class="text-[10px] text-[#6BC7DA] truncate">Colors: ${p.colors}</div>
+                  <div class="flex items-center gap-1.5 text-[10px] text-[#6BC7DA] truncate"><span class="inline-flex items-center gap-0.5 shrink-0">${lureColorDots(p.colors + ' ' + p.l.name)}</span><span class="truncate">${p.colors}</span><span class="shrink-0 px-1 rounded bg-[#0F242B] border border-[#2B4B56] text-[9px] text-[#9AB4BD]">${p.l.targetDepth}</span></div>
                 </div>
               </div>
               <button onclick="event.stopPropagation(); packLure('${p.l.id}')" class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded ${isPacked ? 'bg-[#10B981]/20 border border-[#10B981]/50 text-[#6EE7B7]' : 'bg-[#6BC7DA] text-[#032D36]'}">${isPacked ? '&#10003; Packed' : '+ Pack'}</button>
@@ -1342,6 +1377,41 @@
       recenterShops(w.nearest[0], w.nearest[1]);
       saveTripState();
     };
+    function makeDesktopPin(cat) {
+      const color = cat === 'Tackle Shop' ? '#D96B27' : /ramp|parking/i.test(cat || '') ? '#10B981' : '#6BC7DA';
+      return L.divIcon({
+        className: '',
+        html: `<svg width="26" height="32" viewBox="0 0 26 32" style="filter:drop-shadow(0 2px 4px rgba(0,0,0,0.6))"><path d="M13 1C6.4 1 1 6.4 1 13c0 8.5 12 18 12 18s12-9.5 12-18C25 6.4 19.6 1 13 1z" fill="${color}" stroke="#041014" stroke-width="2"/><circle cx="13" cy="12" r="4.5" fill="#041014"/></svg>`,
+        iconSize: [26, 32], iconAnchor: [13, 31], popupAnchor: [0, -28]
+      });
+    }
+    window.setDesktopLayer = (mode) => {
+      if (mode === 'sat') {
+        if (map.hasLayer(streets)) map.removeLayer(streets);
+        if (!map.hasLayer(esriSat)) esriSat.addTo(map);
+        if (!map.hasLayer(esriRoads)) esriRoads.addTo(map);
+      } else {
+        if (map.hasLayer(esriSat)) map.removeLayer(esriSat);
+        if (map.hasLayer(esriRoads)) map.removeLayer(esriRoads);
+        if (!map.hasLayer(streets)) streets.addTo(map);
+      }
+      document.getElementById('dLayerStreet').className = mode === 'street' ? 'px-3 py-1 rounded-full bg-[#6BC7DA] text-[#032D36]' : 'px-3 py-1 rounded-full text-[#9AB4BD] hover:text-white';
+      document.getElementById('dLayerSat').className = mode === 'sat' ? 'px-3 py-1 rounded-full bg-[#6BC7DA] text-[#032D36]' : 'px-3 py-1 rounded-full text-[#9AB4BD] hover:text-white';
+    };
+    window.toggleDesktopSun = () => {
+      const on = document.body.classList.toggle('sunlight-mode');
+      const b = document.getElementById('sunBtn');
+      if (b) b.innerHTML = on ? '&#127769; Dark' : '&#9728; Sun';
+      try { localStorage.setItem('ac_sunlight_v1', on ? '1' : '0'); } catch {}
+    };
+    function lureColorDots(txt) {
+      const map = [
+        [/chartreuse/i, '#D9F99D'], [/white|pearl|silver|shad/i, '#F8FAFC'], [/black/i, '#1E293B'],
+        [/blue/i, '#3B82F6'], [/junebug|purple/i, '#7C3AED'], [/green pumpkin|watermelon|olive/i, '#4D7C0F'],
+        [/gold|bronze/i, '#F59E0B'], [/red|craw|chili/i, '#DC2626'], [/orange/i, '#F97316'], [/pink/i, '#F472B6']
+      ];
+      return map.filter(([re]) => re.test(txt || '')).slice(0, 3).map(([, hex]) => `<span class="inline-block w-2.5 h-2.5 rounded-full border border-white/40" style="background:${hex}"></span>`).join('');
+    }
     window.pinWater = async (i) => {
       const w = localWaters[i];
       const snap = await findNearestAccess(w);
@@ -1350,7 +1420,7 @@
       const notes = snap ? `${snap.label} (${CAT_LABEL[w.cat]}) — ~${w.miles.toFixed(1)} mi` : `${CAT_LABEL[w.cat]} — nearest access ~${w.miles.toFixed(1)} mi`;
       const spot = { category: 'Spot', name: w.name, notes, lat, lon };
       state.spots.push(spot);
-      markers.push(L.marker([spot.lat, spot.lon]).addTo(map).bindPopup(`<b>[Spot] ${spot.name}</b><br>${spot.notes}`));
+      markers.push(L.marker([spot.lat, spot.lon], { icon: makeDesktopPin(spot.category) }).addTo(map).bindPopup(`<b>[Spot] ${spot.name}</b><br>${spot.notes}`));
       renderSpots();
     };
 
@@ -1563,7 +1633,7 @@
         if (Array.isArray(saved.spots)) {
           state.spots = saved.spots;
           state.spots.forEach(s => {
-            markers.push(L.marker([s.lat, s.lon]).addTo(map).bindPopup(`<b>[${s.category}] ${s.name}</b><br>${s.notes || ''}`));
+            markers.push(L.marker([s.lat, s.lon], { icon: makeDesktopPin(s.category) }).addTo(map).bindPopup(`<b>[${s.category}] ${s.name}</b><br>${s.notes || ''}`));
           });
         }
         state.weatherGearPacked = !!saved.weatherGearPacked;

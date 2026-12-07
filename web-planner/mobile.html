@@ -7,11 +7,23 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body.sunlight-mode { background: #E2E8F0 !important; color: #0F172A !important; }
+    body.sunlight-mode .phone-shell { background: #F8FAFC !important; border-color: #94A3B8 !important; color: #0F172A !important; }
+    body.sunlight-mode .surface-hdr { background: #FFFFFF !important; border-color: #CBD5E1 !important; }
+    body.sunlight-mode .surface-card { background: #FFFFFF !important; border-color: #CBD5E1 !important; color: #0F172A !important; }
+    body.sunlight-mode .surface-sub { background: #F1F5F9 !important; border-color: #CBD5E1 !important; color: #0F172A !important; }
+    body.sunlight-mode .text-white { color: #0F172A !important; }
+    body.sunlight-mode .text-\[\#E4F0F3\] { color: #1E293B !important; }
+    body.sunlight-mode .text-\[\#9AB4BD\] { color: #475569 !important; }
+    body.sunlight-mode .text-\[\#6BC7DA\] { color: #0369A1 !important; }
+    body.sunlight-mode input { background: #FFFFFF !important; color: #0F172A !important; border-color: #94A3B8 !important; }
+  </style>
 </head>
 <body class="bg-[#020A0D] text-[#E4F0F3] min-h-screen flex items-center justify-center p-4">
-  <div class="w-full max-w-[400px] h-[840px] bg-[#041014] border-2 border-[#2B4B56] rounded-[32px] shadow-2xl overflow-hidden flex flex-col">
+  <div class="phone-shell w-full max-w-[400px] h-[840px] bg-[#041014] border-2 border-[#2B4B56] rounded-[32px] shadow-2xl overflow-hidden flex flex-col">
     <!-- Phone Top Bar -->
-    <div class="px-4 pt-3.5 pb-3 bg-[#0F242B] border-b border-[#2B4B56] flex items-center justify-between gap-2 shrink-0">
+    <div class="surface-hdr px-4 pt-3.5 pb-3 bg-[#0F242B] border-b border-[#2B4B56] flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
         <button id="mBackBtn" onclick="goBackTab()" class="hidden shrink-0 px-2 py-1 rounded-lg bg-[#08171C] border border-[#2B4B56] text-[11px] font-semibold text-[#6BC7DA] hover:border-[#6BC7DA]">&larr; Back</button>
         <div class="min-w-0">
@@ -19,18 +31,23 @@
           <h1 id="mTripName" class="text-sm font-bold text-white truncate">Waiting for trip sync&hellip;</h1>
         </div>
       </div>
-      <span id="mSyncBadge" class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#10B981]/20 border border-[#10B981]/50 text-[#6EE7B7]">Live Sync</span>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="mSunBtn" onclick="toggleSunlightMode()" title="Toggle On-Water Sunlight Mode" class="px-2 py-0.5 rounded-full bg-[#08171C] border border-[#2B4B56] text-[10px] font-semibold text-[#FDBA74] hover:border-[#FDBA74]">&#9728; Sun</button>
+        <span id="mSyncBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#10B981]/20 border border-[#10B981]/50 text-[#6EE7B7]">Live Sync</span>
+      </div>
     </div>
 
     <!-- Screen 1: Synced Trip View -->
     <div id="screen-trip" class="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
-      <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-1.5">
+      <div class="surface-card rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2">
         <div class="flex items-center justify-between">
           <span class="font-bold text-[#6BC7DA]">Target Conditions</span>
           <span id="mCoords" class="text-[10px] font-mono text-[#9AB4BD]"></span>
         </div>
-        <div id="mWeather" class="text-[#E4F0F3]">Loading live conditions&hellip;</div>
-        <div id="mBiteWindows" class="pt-1.5 border-t border-[#2B4B56]/70 space-y-1 text-[11px]"></div>
+        <div id="mWeatherHud" class="flex items-center justify-between gap-2">
+          <div id="mWeather" class="text-[#E4F0F3]">Loading live conditions&hellip;</div>
+        </div>
+        <div id="mBiteWindows" class="pt-1.5 border-t border-[#2B4B56]/70 space-y-1.5 text-[11px]"></div>
       </div>
 
       <div id="mRouteBox" class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-3 space-y-2"></div>
@@ -83,7 +100,13 @@
         <button onclick="switchTab('tackle')" class="shrink-0 px-2.5 py-1 rounded-full bg-[#0F242B] border border-[#2B4B56] text-[#E4F0F3] text-[10px]">Tackle Box</button>
         <button onclick="switchTab('fishid')" class="shrink-0 px-2.5 py-1 rounded-full bg-[#0F242B] border border-[#2B4B56] text-[#E4F0F3] text-[10px]">Regs &amp; ID</button>
       </div>
-      <div id="phoneMap" class="flex-1 min-h-[280px] bg-[#041014]"></div>
+      <div class="relative flex-1 min-h-[280px] bg-[#041014]">
+        <div id="phoneMap" class="w-full h-full"></div>
+        <div class="absolute top-2.5 right-2.5 z-[500] flex rounded-full bg-[#041014]/85 backdrop-blur-md border border-[#2B4B56] p-0.5 text-[10px] font-semibold shadow-lg">
+          <button id="mLayerStreet" onclick="setPhoneMapLayer('street')" class="px-2.5 py-0.5 rounded-full bg-[#6BC7DA] text-[#032D36]">Street</button>
+          <button id="mLayerSat" onclick="setPhoneMapLayer('sat')" class="px-2.5 py-0.5 rounded-full text-[#9AB4BD] hover:text-white">Satellite</button>
+        </div>
+      </div>
       <div class="p-3 bg-[#08171C] border-t border-[#2B4B56] space-y-1.5 shrink-0">
         <div class="flex items-center justify-between">
           <span class="font-bold text-white">Poach-Proof Private Vault</span>
@@ -152,12 +175,27 @@
     </div>
 
     <!-- Phone Bottom Navigation Bar -->
-    <div class="grid grid-cols-5 bg-[#0F242B] border-t border-[#2B4B56] shrink-0 text-[10px]">
-      <button id="nav-map" onclick="switchTab('map')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold"><span>Map</span></button>
-      <button id="nav-plan" onclick="switchTab('plan')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold"><span>Plan</span></button>
-      <button id="nav-log" onclick="switchTab('log')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold"><span>Log</span></button>
-      <button id="nav-tackle" onclick="switchTab('tackle')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold"><span>Tackle</span></button>
-      <button id="nav-trip" onclick="switchTab('trip')" class="py-2.5 flex flex-col items-center gap-0.5 text-[#6BC7DA] font-bold"><span>Trip</span></button>
+    <div class="surface-hdr grid grid-cols-5 bg-[#0F242B] border-t border-[#2B4B56] shrink-0 text-[10px]">
+      <button id="nav-map" onclick="switchTab('map')" class="py-2 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+        <span>Map</span>
+      </button>
+      <button id="nav-plan" onclick="switchTab('plan')" class="py-2 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+        <span>Plan</span>
+      </button>
+      <button id="nav-log" onclick="switchTab('log')" class="py-2 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z"/><path d="M18 12v.5"/><path d="M16 17.93a9.77 9.77 0 0 1 0-11.86"/><path d="M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33"/></svg>
+        <span>Log</span>
+      </button>
+      <button id="nav-tackle" onclick="switchTab('tackle')" class="py-2 flex flex-col items-center gap-0.5 text-[#9AB4BD] hover:text-white font-semibold">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
+        <span>Tackle</span>
+      </button>
+      <button id="nav-trip" onclick="switchTab('trip')" class="py-2 flex flex-col items-center gap-0.5 text-[#6BC7DA] font-bold">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+        <span>Trip</span>
+      </button>
     </div>
   </div>
 
@@ -315,6 +353,15 @@
       return (rig || '').split(/[•·]/).flatMap(s => s.split(/\s+or\s+/i)).map(s => s.trim())
         .filter(s => s && !(/\b\d+(?:[–-]\d+)?\s*lb\b/i.test(s) || /\b(fluoro|fluorocarbon|braid|mono|monofilament|copolymer|line)\b/i.test(s))).join(' · ');
     }
+    function lureColorDots(txt) {
+      const map = [
+        [/chartreuse/i, '#D9F99D'], [/white|pearl|silver|shad/i, '#F8FAFC'], [/black/i, '#1E293B'],
+        [/blue/i, '#3B82F6'], [/junebug|purple/i, '#7C3AED'], [/green pumpkin|watermelon|olive/i, '#4D7C0F'],
+        [/gold|bronze/i, '#F59E0B'], [/red|craw|chili/i, '#DC2626'], [/orange/i, '#F97316'], [/pink/i, '#F472B6']
+      ];
+      const dots = map.filter(([re]) => re.test(txt || '')).slice(0, 3).map(([, hex]) => `<span class="inline-block w-2.5 h-2.5 rounded-full border border-white/40" style="background:${hex}"></span>`).join('');
+      return dots || `<span class="inline-block w-2.5 h-2.5 rounded-full bg-[#6BC7DA] border border-white/40"></span>`;
+    }
     function renderMobileLures() {
       const chipsEl = document.getElementById('mSpeciesChips');
       const luresEl = document.getElementById('mTopLures');
@@ -331,16 +378,21 @@
         const isPacked = packed.includes(l.name);
         const img = mobileLurePhoto(l);
         const rig = stripLine(l.rigSpec);
+        const depth = (l.targetDepth || 'SHALLOW').toUpperCase();
         return `
-          <div class="rounded-lg bg-[#0F242B] border border-[#2B4B56] p-2 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <img src="${img}" alt="${l.name}" class="w-8 h-8 rounded object-cover border border-[#2B4B56] shrink-0" />
-              <div class="min-w-0">
+          <div class="surface-sub rounded-lg bg-[#0F242B] border border-[#2B4B56] p-2 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <img src="${img}" alt="${l.name}" class="w-11 h-11 rounded-lg object-cover border border-[#2B4B56] shrink-0 bg-[#041014]" />
+              <div class="min-w-0 space-y-0.5">
                 <div class="font-bold text-white truncate">${i + 1}. ${l.name}</div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="inline-flex items-center gap-0.5">${lureColorDots(l.colorClear + ' ' + l.colorStained + ' ' + l.name)}</span>
+                  <span class="px-1.5 py-0.2 rounded bg-[#08171C] border border-[#2B4B56] text-[9px] font-semibold text-[#6BC7DA]">${depth}</span>
+                </div>
                 <div class="text-[10px] text-[#9AB4BD] truncate">${rig || l.howToFish}</div>
               </div>
             </div>
-            <button onclick="toggleMobileBait('${l.name.replace(/'/g, "\\'")}')" class="shrink-0 px-2 py-0.5 rounded text-[10px] font-semibold ${isPacked ? 'bg-[#10B981]/20 border border-[#10B981]/50 text-[#6EE7B7]' : 'bg-[#6BC7DA] text-[#032D36]'}">${isPacked ? '&#10003; Packed' : '+ Pack'}</button>
+            <button onclick="toggleMobileBait('${l.name.replace(/'/g, "\\'")}')" class="shrink-0 px-2 py-1 rounded text-[10px] font-semibold ${isPacked ? 'bg-[#10B981]/20 border border-[#10B981]/50 text-[#6EE7B7]' : 'bg-[#6BC7DA] text-[#032D36]'}">${isPacked ? '&#10003; Packed' : '+ Pack'}</button>
           </div>
         `;
       }).join('');
@@ -513,12 +565,41 @@
       }
     };
 
+    let pStreetTile = null, pSatTile = null;
+    window.toggleSunlightMode = () => {
+      const on = document.body.classList.toggle('sunlight-mode');
+      const b = document.getElementById('mSunBtn');
+      if (b) b.innerHTML = on ? '&#127769; Dark' : '&#9728; Sun';
+      try { localStorage.setItem('ac_sunlight_v1', on ? '1' : '0'); } catch {}
+    };
+    function makeTacticalPin(cat) {
+      const color = cat === 'Tackle Shop' ? '#D96B27' : /ramp|parking/i.test(cat || '') ? '#10B981' : '#6BC7DA';
+      return L.divIcon({
+        className: '',
+        html: `<svg width="26" height="32" viewBox="0 0 26 32" style="filter:drop-shadow(0 2px 4px rgba(0,0,0,0.6))"><path d="M13 1C6.4 1 1 6.4 1 13c0 8.5 12 18 12 18s12-9.5 12-18C25 6.4 19.6 1 13 1z" fill="${color}" stroke="#041014" stroke-width="2"/><circle cx="13" cy="12" r="4.5" fill="#041014"/></svg>`,
+        iconSize: [26, 32], iconAnchor: [13, 31], popupAnchor: [0, -28]
+      });
+    }
+    window.setPhoneMapLayer = (mode) => {
+      if (!pMap || !pStreetTile || !pSatTile) return;
+      if (mode === 'sat') {
+        if (pMap.hasLayer(pStreetTile)) pMap.removeLayer(pStreetTile);
+        if (!pMap.hasLayer(pSatTile)) pSatTile.addTo(pMap);
+      } else {
+        if (pMap.hasLayer(pSatTile)) pMap.removeLayer(pSatTile);
+        if (!pMap.hasLayer(pStreetTile)) pStreetTile.addTo(pMap);
+      }
+      document.getElementById('mLayerStreet').className = mode === 'street' ? 'px-2.5 py-0.5 rounded-full bg-[#6BC7DA] text-[#032D36]' : 'px-2.5 py-0.5 rounded-full text-[#9AB4BD] hover:text-white';
+      document.getElementById('mLayerSat').className = mode === 'sat' ? 'px-2.5 py-0.5 rounded-full bg-[#6BC7DA] text-[#032D36]' : 'px-2.5 py-0.5 rounded-full text-[#9AB4BD] hover:text-white';
+    };
+
     function renderPhoneMap() {
       const lat = currentTrip?.targetLat ?? 39.9056;
       const lon = currentTrip?.targetLon ?? -75.1784;
       if (!pMap) {
         pMap = L.map('phoneMap').setView([lat, lon], 12);
-        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(pMap);
+        pStreetTile = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(pMap);
+        pSatTile = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 });
       }
       setTimeout(() => { pMap.invalidateSize(); }, 50);
       pMarkers.forEach(m => pMap.removeLayer(m));
@@ -527,7 +608,7 @@
       if (spots.length) {
         const bounds = [];
         spots.forEach(s => {
-          const m = L.marker([s.lat, s.lon]).addTo(pMap).bindPopup(`<b>[${s.category}] ${s.name}</b><br>${s.notes || ''}`);
+          const m = L.marker([s.lat, s.lon], { icon: makeTacticalPin(s.category) }).addTo(pMap).bindPopup(`<b>[${s.category}] ${s.name}</b><br>${s.notes || ''}`);
           pMarkers.push(m);
           bounds.push([s.lat, s.lon]);
         });
@@ -599,15 +680,33 @@
     }
 
     async function loadMobileWeather(lat, lon) {
-      const wxEl = document.getElementById('mWeather');
+      const hudEl = document.getElementById('mWeatherHud');
       const bwEl = document.getElementById('mBiteWindows');
-      if (lat == null || lon == null) { wxEl.textContent = 'No target coordinates.'; return; }
+      if (lat == null || lon == null) { if (hudEl) hudEl.textContent = 'No target coordinates.'; return; }
       try {
         const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,cloud_cover,wind_speed_10m,wind_direction_10m,surface_pressure&hourly=surface_pressure&daily=sunrise,sunset&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=1`);
         const d = await res.json();
         const c = d.current;
         const dir = degToCompass(c.wind_direction_10m);
-        wxEl.textContent = `${Math.round(c.temperature_2m)}°F • ${c.cloud_cover}% clouds • Wind ${Math.round(c.wind_speed_10m)} mph${dir ? ' ' + dir : ''} • ${(c.surface_pressure * 0.02953).toFixed(2)} inHg`;
+        const inHg = (c.surface_pressure * 0.02953).toFixed(2);
+        const localNow = new Date(Date.now() + (d.utc_offset_seconds || 0) * 1000);
+        const curH = localNow.getUTCHours();
+        const hP = d.hourly?.surface_pressure || [];
+        const pDiff = hP[Math.max(0, curH - 3)] != null ? c.surface_pressure - hP[Math.max(0, curH - 3)] : 0;
+        const pTrend = pDiff <= -1.0 ? 'Falling' : pDiff >= 1.0 ? 'Rising' : 'Steady';
+        const pArrow = pTrend === 'Falling' ? '&#8595;' : pTrend === 'Rising' ? '&#8593;' : '&#8594;';
+        const pColor = pTrend === 'Falling' ? 'text-[#6EE7B7]' : pTrend === 'Rising' ? 'text-[#FDBA74]' : 'text-[#6BC7DA]';
+        const blowDeg = ((c.wind_direction_10m || 0) + 180) % 360;
+        document.getElementById('mWeatherHud').innerHTML = `
+          <div class="space-y-0.5 min-w-0">
+            <div class="text-sm font-bold text-white">${Math.round(c.temperature_2m)}&deg;F <span class="text-xs font-normal text-[#9AB4BD]">&bull; ${c.cloud_cover}% clouds</span></div>
+            <div class="text-[11px] text-[#E4F0F3]">Wind <b>${Math.round(c.wind_speed_10m)} mph ${dir}</b> &bull; <span class="${pColor} font-semibold">${pArrow} ${inHg} inHg (${pTrend})</span></div>
+          </div>
+          <div class="shrink-0 w-10 h-10 rounded-full bg-[#041014] border border-[#2B4B56] flex items-center justify-center relative" title="Wind blowing ${dir}">
+            <span class="absolute top-0.5 text-[7px] font-bold text-[#9AB4BD]">N</span>
+            <svg class="w-5 h-5 text-[#FDBA74]" style="transform:rotate(${blowDeg}deg)" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l4.5 14-4.5-3-4.5 3L12 2z"/></svg>
+          </div>
+        `;
         if (d.daily?.sunrise?.[0] && d.daily?.sunset?.[0]) {
           const sr = isoToMins(d.daily.sunrise[0]), ss = isoToMins(d.daily.sunset[0]);
           const dawnStart = sr - 30, dawnEnd = sr + 90;
@@ -615,24 +714,34 @@
           const noonMid = Math.round((sr + ss) / 2);
           const minorDayStart = noonMid - 45, minorDayEnd = noonMid + 45;
           const minorNightStart = ((noonMid + 720) % 1440) - 45, minorNightEnd = ((noonMid + 720) % 1440) + 45;
-          const localNow = new Date(Date.now() + (d.utc_offset_seconds || 0) * 1000);
           const nowMin = localNow.getUTCHours() * 60 + localNow.getUTCMinutes();
           const inDawn = nowMin >= dawnStart && nowMin <= dawnEnd;
           const inDusk = nowMin >= duskStart && nowMin <= duskEnd;
           const inMinor = (nowMin >= minorDayStart && nowMin <= minorDayEnd) || (nowMin >= minorNightStart && nowMin <= minorNightEnd);
           const badge = (inDawn || inDusk) ? 'Active Major Bite' : inMinor ? 'Active Minor Bite' : (nowMin < dawnStart ? `Next Major: ${fmtClock(dawnStart)}` : nowMin < duskStart ? `Next Major: ${fmtClock(duskStart)}` : `Next Major: Dawn ${fmtClock(dawnStart)}`);
           const style = c.temperature_2m < 60 ? 'Slow finesse bite' : c.wind_speed_10m >= 12 ? 'Wind-blown reaction bite' : 'Balanced finesse & moving baits';
+          const pct = m => `${(Math.max(0, Math.min(1440, m)) / 1440 * 100).toFixed(1)}%`;
+          const wPct = (a, b) => `${(Math.max(20, b - a) / 1440 * 100).toFixed(1)}%`;
           bwEl.innerHTML = `
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <span class="px-1.5 py-0.5 rounded bg-[#0F242B] border border-[#2B4B56] text-[#6BC7DA] font-semibold text-[10px]">${badge}</span>
               <span class="text-[10px] text-[#FDBA74] font-semibold">${style}</span>
             </div>
-            <div class="text-[10px] text-[#9AB4BD]"><b class="text-[#6BC7DA]">Major Bite Windows:</b> <b class="text-white">${fmtClock(dawnStart)}–${fmtClock(dawnEnd)}</b> &bull; <b class="text-white">${fmtClock(duskStart)}–${fmtClock(duskEnd)}</b></div>
-            <div class="text-[10px] text-[#9AB4BD]"><b class="text-[#9AB4BD]">Minor Bite Windows:</b> <b class="text-white">${fmtClock(minorDayStart)}–${fmtClock(minorDayEnd)}</b> &bull; <b class="text-white">${fmtClock(minorNightStart)}–${fmtClock(minorNightEnd)}</b></div>
+            <div class="space-y-0.5 pt-0.5">
+              <div class="relative h-2.5 rounded-full bg-[#041014] border border-[#2B4B56] overflow-hidden">
+                <div class="absolute top-0 bottom-0 bg-[#6BC7DA]/80 rounded-full" style="left:${pct(dawnStart)};width:${wPct(dawnStart, dawnEnd)}" title="Major Dawn"></div>
+                <div class="absolute top-0 bottom-0 bg-[#6BC7DA]/80 rounded-full" style="left:${pct(duskStart)};width:${wPct(duskStart, duskEnd)}" title="Major Dusk"></div>
+                <div class="absolute top-0 bottom-0 bg-[#6BC7DA]/30 rounded-full" style="left:${pct(minorDayStart)};width:${wPct(minorDayStart, minorDayEnd)}" title="Minor Midday"></div>
+                <div class="absolute top-0 bottom-0 w-1 bg-[#D96B27]" style="left:${pct(nowMin)}" title="Now"></div>
+              </div>
+              <div class="flex justify-between text-[9px] text-[#9AB4BD]"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
+            </div>
+            <div class="text-[10px] text-[#9AB4BD]"><b class="text-[#6BC7DA]">Major:</b> <b class="text-white">${fmtClock(dawnStart)}–${fmtClock(dawnEnd)}</b> &bull; <b class="text-white">${fmtClock(duskStart)}–${fmtClock(duskEnd)}</b></div>
+            <div class="text-[10px] text-[#9AB4BD]"><b class="text-[#9AB4BD]">Minor:</b> <b class="text-white">${fmtClock(minorDayStart)}–${fmtClock(minorDayEnd)}</b> &bull; <b class="text-white">${fmtClock(minorNightStart)}–${fmtClock(minorNightEnd)}</b></div>
           `;
         }
       } catch {
-        wxEl.textContent = 'Could not load live weather.';
+        if (hudEl) hudEl.textContent = 'Could not load live weather.';
       }
     }
 
@@ -733,6 +842,7 @@
     });
     renderCatchLogs();
     loadMobileLureCatalog();
+    try { if (localStorage.getItem('ac_sunlight_v1') === '1') toggleSunlightMode(); } catch {}
     try { history.replaceState({ tab: 'map' }, '', location.href); } catch {}
     switchTab('trip');
     loadInitial();
