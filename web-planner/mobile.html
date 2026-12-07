@@ -135,7 +135,7 @@
     let pMarkers = [];
     let activeTab = 'trip';
 
-    function switchTab(tab) {
+    function switchTab(tab, fromPop = false) {
       activeTab = tab;
       ['trip', 'map', 'log', 'tackle', 'fishid'].forEach(t => {
         document.getElementById(`screen-${t}`).classList.toggle('hidden', t !== tab);
@@ -152,6 +152,9 @@
       } else {
         backBtn.classList.add('hidden');
         sub.textContent = 'Angler Command · Main App';
+      }
+      if (!fromPop && history.state?.tab !== tab) {
+        try { history.pushState({ tab }, '', location.href); } catch {}
       }
       if (tab === 'map') renderPhoneMap();
     }
@@ -365,7 +368,11 @@
     window.addEventListener('storage', (e) => {
       if (e.key === 'ac_pushed_trip_v1' || e.key === 'ac_active_trip_v1') loadInitial();
     });
+    window.addEventListener('popstate', (e) => {
+      switchTab(e.state?.tab || 'map', true);
+    });
     renderCatchLogs();
+    try { history.replaceState({ tab: 'map' }, '', location.href); } catch {}
     switchTab('trip');
     loadInitial();
   </script>
