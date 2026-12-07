@@ -182,6 +182,41 @@
       if (tab === 'map') renderPhoneMap();
     }
 
+    const MOBILE_OVERPASS = [
+      'https://overpass-api.de/api/interpreter',
+      'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter',
+      'https://overpass.private.coffee/api/interpreter'
+    ];
+    async function fetchMobileOverpass(query, cacheKey) {
+      try {
+        const c = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+        if (c && Date.now() - c.t < 7 * 864e5) return c.d;
+      } catch {}
+      const tryOne = async (url, signal) => {
+        const res = await fetch(url, { method: 'POST', signal, body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const d = await res.json();
+        if (d.remark && /runtime error|timed out/i.test(d.remark) && !(d.elements || []).length) throw new Error(d.remark);
+        return d;
+      };
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const ac = new AbortController();
+        const timer = setTimeout(() => ac.abort(), 30000);
+        try {
+          const d = await Promise.any(MOBILE_OVERPASS.map(u => tryOne(u, ac.signal)));
+          try { localStorage.setItem(cacheKey, JSON.stringify({ t: Date.now(), d })); } catch {}
+          return d;
+        } catch {
+          await new Promise(r => setTimeout(r, 1500));
+        } finally {
+          clearTimeout(timer);
+          ac.abort();
+        }
+      }
+      return null;
+    }
+
     let planFoundWaters = [];
     async function searchMobilePlace() {
       const q = (document.getElementById('planSearchInput').value || '').trim();
@@ -203,31 +238,31 @@
       }
       if (!place) { st.textContent = `Could not find "${q}".`; return; }
       st.textContent = `Loading waters near ${place.name}…`;
-      try {
-        const ovQ = `[out:json][timeout:20];(nwr["natural"="water"](around:12000,${place.lat},${place.lon});nwr["waterway"~"^(river|stream|bayou)$"](around:12000,${place.lat},${place.lon}););out center tags 60;`;
-        const ov = await (await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(ovQ) })).json();
-        const seen = new Set();
-        planFoundWaters = (ov.elements || []).map(e => {
-          const t = e.tags || {}, c = e.center || { lat: e.lat, lon: e.lon };
-          if (!t.name || c.lat == null) return null;
-          if (/fountain|reflecting|wastewater|sewage|detention|retention|drain|ditch/i.test(`${t.water || ''} ${t.name}`)) return null;
-          if (seen.has(t.name)) return null;
-          seen.add(t.name);
-          return { name: t.name, lat: c.lat, lon: c.lon, cat: t.waterway ? 'River / Bayou' : 'Lake / Pond' };
-        }).filter(Boolean).slice(0, 20);
-        st.textContent = planFoundWaters.length ? `${planFoundWaters.length} waters near ${place.name}. Tap to set as your trip:` : `No named waters found near ${place.name}.`;
-        list.innerHTML = planFoundWaters.map((w, i) => `
-          <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-2.5 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div class="font-bold text-white truncate">${w.name}</div>
-              <div class="text-[10px] text-[#9AB4BD]">${w.cat}</div>
-            </div>
-            <button onclick="selectMobileWater(${i})" class="shrink-0 px-2.5 py-1 rounded-lg bg-[#6BC7DA] text-[#032D36] font-bold text-[11px]">Set Trip</button>
-          </div>
-        `).join('');
-      } catch {
-        st.textContent = `Loaded ${place.name}. Could not fetch waters right now.`;
+      const ovQ = `[out:json][timeout:20];(nwr["natural"="water"](around:12000,${place.lat},${place.lon});nwr["waterway"~"^(river|stream|bayou)$"](around:12000,${place.lat},${place.lon}););out center tags 60;`;
+      const ov = await fetchMobileOverpass(ovQ, `mwaters:${place.lat.toFixed(2)},${place.lon.toFixed(2)}`);
+      if (!ov) {
+        st.textContent = `Water map servers are busy for ${place.name}. Tap Go to try again.`;
+        return;
       }
+      const seen = new Set();
+      planFoundWaters = (ov.elements || []).map(e => {
+        const t = e.tags || {}, c = e.center || { lat: e.lat, lon: e.lon };
+        if (!t.name || c.lat == null) return null;
+        if (/fountain|reflecting|wastewater|sewage|detention|retention|drain|ditch/i.test(`${t.water || ''} ${t.name}`)) return null;
+        if (seen.has(t.name)) return null;
+        seen.add(t.name);
+        return { name: t.name, lat: c.lat, lon: c.lon, cat: t.waterway ? 'River / Bayou' : 'Lake / Pond' };
+      }).filter(Boolean).slice(0, 20);
+      st.textContent = planFoundWaters.length ? `${planFoundWaters.length} waters near ${place.name}. Tap to set as your trip:` : `No named waters found near ${place.name}.`;
+      list.innerHTML = planFoundWaters.map((w, i) => `
+        <div class="rounded-xl bg-[#08171C] border border-[#2B4B56] p-2.5 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-bold text-white truncate">${w.name}</div>
+            <div class="text-[10px] text-[#9AB4BD]">${w.cat}</div>
+          </div>
+          <button onclick="selectMobileWater(${i})" class="shrink-0 px-2.5 py-1 rounded-lg bg-[#6BC7DA] text-[#032D36] font-bold text-[11px]">Set Trip</button>
+        </div>
+      `).join('');
     }
     window.selectMobileWater = (i) => {
       const w = planFoundWaters[i];
